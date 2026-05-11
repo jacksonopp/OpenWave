@@ -41,7 +41,8 @@ KeysDir      string             `yaml:"keys_dir"`     // default "keys"
 Stations     []StationConfig    `yaml:"stations"`
 AdminKey     string             `yaml:"admin_key"` // if set, all /admin requests require Authorization: Bearer <AdminKey>
 Territory    string             `yaml:"territory"` // ISO 3166-1 alpha-2 code for this server's territory, e.g. "US" or "*"
-Database     DatabaseConfig     `yaml:"database"`
+Database        DatabaseConfig     `yaml:"database"`
+RequireHTTPSig  bool               `yaml:"require_http_signatures"`
 
 mu              sync.RWMutex
 dynamicStations []StationConfig

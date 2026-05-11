@@ -2,6 +2,7 @@ package inbox
 
 import (
 	"bytes"
+	"crypto/rsa"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,18 +12,20 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/jacksonopp/openwaves/internal/activity"
 	"github.com/jacksonopp/openwaves/internal/config"
+	"github.com/jacksonopp/openwaves/internal/httpsig"
+	"github.com/jacksonopp/openwaves/internal/keystore"
 )
-
-// remoteActor holds the fields we need from a fetched ActivityPub actor.
-type remoteActor struct {
-	Inbox string `json:"inbox"`
-}
 
 // Handler returns an http.HandlerFunc for POST /stations/{username}/inbox.
 // It accepts Follow and ProofOfListen activities from external servers.
 // If onTerminate is non-nil (relay servers), TerminateStream activities invoke the callback.
 // If onTerminate is nil (source servers), TerminateStream is silently accepted with 202.
-func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL, username string)) http.HandlerFunc {
+//
+// ks and verifier are both nil-safe:
+//   - verifier == nil: skip signature verification entirely (dev/test mode)
+//   - ks == nil: Accept/Reject are sent unsigned (backward compat)
+//   - cfg.RequireHTTPSig: when true, unsigned/invalid requests are rejected with 401
+func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL, username string), ks *keystore.Store, verifier *httpsig.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		username := vars["username"]
@@ -40,6 +43,16 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 			return
 		}
 
+		if verifier != nil {
+			if err := verifier.Verify(r, body); err != nil {
+				log.Printf("inbox: signature verification failed from %s: %v", r.RemoteAddr, err)
+				if cfg.RequireHTTPSig {
+					http.Error(w, "invalid HTTP signature", http.StatusUnauthorized)
+					return
+				}
+			}
+		}
+
 		var act activity.Activity
 		if err := json.Unmarshal(body, &act); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -50,7 +63,7 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 
 		switch act.Type {
 		case "Follow":
-			handleFollow(w, act, body, stationCfg, stationURL, followerStore)
+			handleFollow(w, act, body, stationCfg, stationURL, followerStore, ks)
 		case "TerminateStream":
 			var ts activity.TerminateStream
 			if err := json.Unmarshal(body, &ts); err != nil {
@@ -71,20 +84,26 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 			log.Printf("inbox: ProofOfListen from %s — listeners=%d timestamp=%s", pol.Actor, pol.ListenerCount, pol.Timestamp)
 			w.WriteHeader(http.StatusOK)
 		default:
-			// Unknown or disallowed activity types (including TerminateStream from external
-			// servers) are silently accepted to avoid leaking information.
+			// Unknown activity types are silently accepted to avoid leaking information.
 			w.WriteHeader(http.StatusAccepted)
 		}
 	}
 }
 
-func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, stationCfg config.StationConfig, stationURL string, followerStore Store) {
-	remote, err := fetchRemoteActor(act.Actor)
+func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, stationCfg config.StationConfig, stationURL string, followerStore Store, ks *keystore.Store) {
+	remote, err := httpsig.FetchActor(act.Actor)
 	if err != nil {
 		log.Printf("inbox: failed to fetch remote actor %s: %v", act.Actor, err)
 		// Still return 200; the follow request was received even if we can't respond.
 		w.WriteHeader(http.StatusOK)
 		return
+	}
+
+	var priv *rsa.PrivateKey
+	var keyID string
+	if ks != nil {
+		priv = ks.PrivateKey(stationCfg.Username)
+		keyID = stationURL + "#main-key"
 	}
 
 	if stationCfg.RelayPolicy == "closed" {
@@ -93,7 +112,7 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 			Actor:  stationURL,
 			Object: act,
 		}
-		SendActivity(remote.Inbox, reject)
+		sendActivity(remote.Inbox, reject, keyID, priv)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -111,44 +130,34 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 		Actor:  stationURL,
 		Object: act,
 	}
-	SendActivity(remote.Inbox, accept)
+	sendActivity(remote.Inbox, accept, keyID, priv)
 	w.WriteHeader(http.StatusOK)
 }
 
-// fetchRemoteActor GETs the actor URL and parses the inbox field.
-func fetchRemoteActor(actorURL string) (*remoteActor, error) {
-	req, err := http.NewRequest(http.MethodGet, actorURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/activity+json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("remote actor fetch returned %d", resp.StatusCode)
-	}
-
-	var ra remoteActor
-	if err := json.NewDecoder(resp.Body).Decode(&ra); err != nil {
-		return nil, err
-	}
-	return &ra, nil
-}
-
-// SendActivity marshals payload and POSTs it to inboxURL in a fire-and-forget goroutine.
-func SendActivity(inboxURL string, payload interface{}) {
+// sendActivity marshals payload and POSTs it to inboxURL in a fire-and-forget goroutine.
+// If priv is non-nil, the request is signed with an HTTP Signature using keyID.
+func sendActivity(inboxURL string, payload interface{}, keyID string, priv *rsa.PrivateKey) {
 	go func() {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			log.Printf("inbox: marshal error sending to %s: %v", inboxURL, err)
 			return
 		}
-		resp, err := http.Post(inboxURL, "application/activity+json", bytes.NewReader(data)) //nolint:noctx
+
+		req, err := http.NewRequest(http.MethodPost, inboxURL, bytes.NewReader(data))
+		if err != nil {
+			log.Printf("inbox: failed to create request to %s: %v", inboxURL, err)
+			return
+		}
+		req.Header.Set("Content-Type", "application/activity+json")
+
+		if priv != nil && keyID != "" {
+			if err := httpsig.Sign(req, data, keyID, priv); err != nil {
+				log.Printf("inbox: failed to sign request to %s: %v", inboxURL, err)
+			}
+		}
+
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			log.Printf("inbox: HTTP error sending to %s: %v", inboxURL, err)
 			return
@@ -158,4 +167,15 @@ func SendActivity(inboxURL string, payload interface{}) {
 			log.Printf("inbox: remote %s returned %d", inboxURL, resp.StatusCode)
 		}
 	}()
+}
+
+// SendActivity marshals payload and POSTs it unsigned to inboxURL in a fire-and-forget goroutine.
+// Use this for activities where no signing key is available (e.g. announce fan-out).
+func SendActivity(inboxURL string, payload interface{}) {
+	sendActivity(inboxURL, payload, "", nil)
+}
+
+// SendSignedActivity marshals payload, signs it with keyID+priv, and POSTs to inboxURL.
+func SendSignedActivity(inboxURL string, payload interface{}, keyID string, priv *rsa.PrivateKey) {
+	sendActivity(inboxURL, payload, keyID, priv)
 }

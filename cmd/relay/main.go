@@ -78,7 +78,7 @@ func main() {
 			relayMgr.StopRelay(un)
 		}
 	}
-	router.HandleFunc("/stations/{username}/inbox", inbox.Handler(cfg, followerStore, onTerminate)).Methods(http.MethodPost)
+	router.HandleFunc("/stations/{username}/inbox", inbox.Handler(cfg, followerStore, onTerminate, nil, nil)).Methods(http.MethodPost)
 
 	// HLS — re-serve downloaded+verified segments to local listeners
 	router.HandleFunc("/stations/{username}/hls/stream.m3u8", hls.ManifestHandler(cfg, store, 6)).Methods(http.MethodGet)

@@ -17,6 +17,7 @@ import (
 	"github.com/jacksonopp/openwaves/internal/broadcaster"
 	"github.com/jacksonopp/openwaves/internal/config"
 	"github.com/jacksonopp/openwaves/internal/hls"
+	"github.com/jacksonopp/openwaves/internal/httpsig"
 	"github.com/jacksonopp/openwaves/internal/inbox"
 	"github.com/jacksonopp/openwaves/internal/ingest"
 	"github.com/jacksonopp/openwaves/internal/keystore"
@@ -55,6 +56,7 @@ func main() {
 	relayMgr := relay.NewManager(store, ks)
 	bcMgr := broadcaster.NewManager()
 	announcer := announce.New(followerStore, cfg)
+	verifier := httpsig.NewVerifier()
 
 	router := mux.NewRouter()
 
@@ -80,7 +82,7 @@ func main() {
 
 	router.HandleFunc("/stations/{username}/hls/{segment:[^/]+\\.ts}.sig", hls.SigHandler(cfg, store)).Methods(http.MethodGet)
 
-	router.HandleFunc("/stations/{username}/inbox", inbox.Handler(cfg, followerStore, nil)).Methods(http.MethodPost)
+	router.HandleFunc("/stations/{username}/inbox", inbox.Handler(cfg, followerStore, nil, ks, verifier)).Methods(http.MethodPost)
 
 	router.PathPrefix("/admin").Handler(admin.Handler(cfg, store, followerStore, relayMgr, logStream, bcMgr, ks))
 

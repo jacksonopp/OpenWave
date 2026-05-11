@@ -38,7 +38,7 @@ func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, re
 	r.Use(authMiddleware(cfg.AdminKey))
 	r.HandleFunc("/admin/stations", listStationsHandler(cfg, store, relayMgr, bcMgr)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/stations/{username}", getStationHandler(cfg, store, relayMgr, bcMgr)).Methods(http.MethodGet)
-	r.HandleFunc("/admin/stations/{username}/stream/stop", stopStreamHandler(cfg, store, followerStore, relayMgr, bcMgr)).Methods(http.MethodPost)
+	r.HandleFunc("/admin/stations/{username}/stream/stop", stopStreamHandler(cfg, store, followerStore, relayMgr, bcMgr, ks)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/stations/{username}/stream/start", startStreamHandler(cfg, store, bcMgr)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/stations/{username}/relay/start", startRelayHandler(cfg, relayMgr)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/stations/{username}/relay/stop", stopRelayHandler(cfg, relayMgr)).Methods(http.MethodPost)
@@ -112,7 +112,7 @@ func getStationHandler(cfg *config.Config, store *hls.Store, relayMgr *relay.Man
 	}
 }
 
-func stopStreamHandler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, bcMgr *broadcaster.Manager) http.HandlerFunc {
+func stopStreamHandler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, bcMgr *broadcaster.Manager, ks *keystore.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		username := mux.Vars(r)["username"]
 		registry := cfg.Registry()
@@ -121,7 +121,8 @@ func stopStreamHandler(cfg *config.Config, store *hls.Store, followerStore inbox
 			return
 		}
 		bcMgr.Stop(username) //nolint:errcheck — non-fatal if not running
-		inbox.TerminateStation(username, store, followerStore, nil)
+		stationURL := fmt.Sprintf("%s/stations/%s", cfg.BaseURL(), username)
+		inbox.TerminateStation(username, stationURL, store, followerStore, ks, nil)
 		relayMgr.StopRelay(username)
 		log.Printf("admin: stopped stream for station %s", username)
 		w.WriteHeader(http.StatusOK)

@@ -12,12 +12,13 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/jacksonopp/openwaves/internal/activity"
 	"github.com/jacksonopp/openwaves/internal/config"
+	"github.com/jacksonopp/openwaves/internal/httpsig"
 )
 
 // makeRouter wraps the Handler in a gorilla/mux router so {username} is populated.
 func makeRouter(cfg *config.Config, fs Store) http.Handler {
 	r := mux.NewRouter()
-	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil)).Methods(http.MethodPost)
+	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil, nil, nil)).Methods(http.MethodPost)
 	return r
 }
 
@@ -239,4 +240,52 @@ func TestHandler_BadJSON(t *testing.T) {
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for bad JSON, got %d", rr.Code)
 	}
+}
+
+// makeRouterWithSig constructs a router with a Verifier and RequireHTTPSig flag.
+func makeRouterWithSig(cfg *config.Config, fs Store, verifier *httpsig.Verifier) http.Handler {
+	r := mux.NewRouter()
+	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil, nil, verifier)).Methods(http.MethodPost)
+	return r
+}
+
+func TestHandler_UnsignedRequest_RequireEnabled(t *testing.T) {
+	cfg := testConfig("open")
+	cfg.RequireHTTPSig = true
+	fs := NewFollowerStore()
+	verifier := httpsig.NewVerifier()
+	router := makeRouterWithSig(cfg, fs, verifier)
+
+	body, _ := json.Marshal(activity.Activity{Type: "Follow", Actor: "http://remote.example.com/actor"})
+	rr := postInbox(router, string(body))
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unsigned request with RequireHTTPSig=true, got %d", rr.Code)
+	}
+}
+
+func TestHandler_UnsignedRequest_RequireDisabled(t *testing.T) {
+	// When RequireHTTPSig=false (default), unsigned requests are logged but accepted.
+	var actorServed bool
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			actorServed = true
+			json.NewEncoder(w).Encode(map[string]string{"inbox": "http://" + r.Host + "/inbox"})
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer remote.Close()
+
+	cfg := testConfig("open")
+	cfg.RequireHTTPSig = false
+	fs := NewFollowerStore()
+	verifier := httpsig.NewVerifier()
+	router := makeRouterWithSig(cfg, fs, verifier)
+
+	body, _ := json.Marshal(activity.Activity{Type: "Follow", Actor: remote.URL})
+	rr := postInbox(router, string(body))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 for unsigned request with RequireHTTPSig=false, got %d", rr.Code)
+	}
+	_ = actorServed
 }
