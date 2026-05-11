@@ -9,8 +9,8 @@ import (
 
 // Station is the persisted representation of a dynamic channel.
 type Station struct {
-	ID               uint        `gorm:"primarykey;autoIncrement"`
-	Username         string      `gorm:"uniqueIndex;not null"`
+	ID               uint   `gorm:"primarykey;autoIncrement"`
+	Username         string `gorm:"uniqueIndex;not null"`
 	Name             string
 	Summary          string
 	LicenseTerritory StringSlice `gorm:"type:text;serializer:json"`

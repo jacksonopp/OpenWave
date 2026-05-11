@@ -27,3 +27,5 @@ ui/node_modules/
 ui/dist/
 internal/adminui/dist/*
 !internal/adminui/dist/index.html
+# Environment secrets
+.env

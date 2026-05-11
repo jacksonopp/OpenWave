@@ -118,12 +118,12 @@ func stationActorHandler(cfg *config.Config, store *hls.Store, ks *keystore.Stor
 		pubPEM := ks.PublicKeyPEM(username)
 		base := cfg.BaseURL() + "/stations/" + username
 		actor := map[string]interface{}{
-			"@context":          []string{"https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"},
-			"type":              "Service",
-			"id":                base,
-			"name":              username,
-			"inbox":             base + "/inbox",
-			"isLive":            len(store.Segments(username)) > 0,
+			"@context": []string{"https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"},
+			"type":     "Service",
+			"id":       base,
+			"name":     username,
+			"inbox":    base + "/inbox",
+			"isLive":   len(store.Segments(username)) > 0,
 			"publicKey": map[string]string{
 				"id":           base + "#main-key",
 				"owner":        base,

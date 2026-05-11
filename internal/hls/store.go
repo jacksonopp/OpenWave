@@ -10,32 +10,32 @@ const liveTimeout = 20 * time.Second
 
 // Segment is a single HLS transport-stream chunk with metadata.
 type Segment struct {
-	Filename        string
-	Data            []byte
-	Signature       []byte
-	SeqNum          int
+	Filename         string
+	Data             []byte
+	Signature        []byte
+	SeqNum           int
 	DiscontinuitySeq int // incremented when audio source changes; used to emit #EXT-X-DISCONTINUITY
 }
 
 // Store is a thread-safe in-memory ring buffer of HLS segments per station.
 type Store struct {
-	mu           sync.RWMutex
-	maxSegments  int
-	segments     map[string][]Segment
-	lastAdded    map[string]time.Time
-	listeners    map[string]map[string]time.Time // station → IP → last manifest fetch
-	suspended    map[string]bool
+	mu            sync.RWMutex
+	maxSegments   int
+	segments      map[string][]Segment
+	lastAdded     map[string]time.Time
+	listeners     map[string]map[string]time.Time // station → IP → last manifest fetch
+	suspended     map[string]bool
 	discontinuity map[string]int // per-station version counter; incremented on source change
 }
 
 // NewStore creates a Store that retains at most maxSegments per station.
 func NewStore(maxSegments int) *Store {
 	return &Store{
-		maxSegments:  maxSegments,
-		segments:     make(map[string][]Segment),
-		lastAdded:    make(map[string]time.Time),
-		listeners:    make(map[string]map[string]time.Time),
-		suspended:    make(map[string]bool),
+		maxSegments:   maxSegments,
+		segments:      make(map[string][]Segment),
+		lastAdded:     make(map[string]time.Time),
+		listeners:     make(map[string]map[string]time.Time),
+		suspended:     make(map[string]bool),
 		discontinuity: make(map[string]int),
 	}
 }

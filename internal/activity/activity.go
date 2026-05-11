@@ -22,7 +22,7 @@ type Accept struct {
 // Reject is sent in response to a Follow to deny the relay subscription.
 type Reject struct {
 	Context string   `json:"@context,omitempty"`
-	Type    string   `json:"type"`   // always "Reject"
+	Type    string   `json:"type"` // always "Reject"
 	Actor   string   `json:"actor"`
 	Object  Activity `json:"object"` // the original Follow activity
 }
@@ -31,12 +31,12 @@ type Reject struct {
 // inbox every 30 seconds to prove the relay is active and report listener count.
 type ProofOfListen struct {
 	Context       string `json:"@context,omitempty"`
-	Type          string `json:"type"`          // always "ProofOfListen"
-	Actor         string `json:"actor"`         // relay station URL
-	Object        string `json:"object"`        // source station URL
+	Type          string `json:"type"`   // always "ProofOfListen"
+	Actor         string `json:"actor"`  // relay station URL
+	Object        string `json:"object"` // source station URL
 	ListenerCount int    `json:"listenerCount"`
-	Timestamp     string `json:"timestamp"`  // RFC3339
-	Signature     string `json:"signature"`  // base64(RSA-PKCS1v15-SHA256 over SignableString)
+	Timestamp     string `json:"timestamp"` // RFC3339
+	Signature     string `json:"signature"` // base64(RSA-PKCS1v15-SHA256 over SignableString)
 }
 
 // SignableString returns the canonical string that is signed for a ProofOfListen.

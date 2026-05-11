@@ -130,9 +130,9 @@ func TestNotifyGoLive_StationIsolation(t *testing.T) {
 // errStore returns an error from List to simulate a DB failure.
 type errStore struct{}
 
-func (e errStore) Add(string, inbox.Follower) error          { return nil }
-func (e errStore) Remove(string, string) error               { return nil }
-func (e errStore) List(string) ([]inbox.Follower, error)     { return nil, fmt.Errorf("db error") }
+func (e errStore) Add(string, inbox.Follower) error      { return nil }
+func (e errStore) Remove(string, string) error           { return nil }
+func (e errStore) List(string) ([]inbox.Follower, error) { return nil, fmt.Errorf("db error") }
 
 func TestNotifyGoLive_StoreError(t *testing.T) {
 	a, calls := newTestAnnouncer(t, errStore{})

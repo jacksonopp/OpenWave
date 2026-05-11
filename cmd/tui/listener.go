@@ -14,16 +14,16 @@ import (
 
 // listenerModel is the read-only TUI for listeners (no admin key).
 type listenerModel struct {
-	client      *api.Client
-	pl          *player.Player
-	stations    []api.PublicStation
-	selected    int
-	playingURL  string
-	statusMsg   string
-	err         error
-	width       int
-	height      int
-	serverURL   string
+	client     *api.Client
+	pl         *player.Player
+	stations   []api.PublicStation
+	selected   int
+	playingURL string
+	statusMsg  string
+	err        error
+	width      int
+	height     int
+	serverURL  string
 }
 
 type listenerStationsMsg []api.PublicStation

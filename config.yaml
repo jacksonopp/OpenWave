@@ -2,13 +2,13 @@ domain: "localhost:8080"
 scheme: "http"
 registration: "open"
 keys_dir: keys
-admin_key: "secret"  # set a secret to enable the /admin API and TUI control
+admin_key: "${OW_ADMIN_KEY}"  # set OW_ADMIN_KEY in .env or environment
 territory: "*"        # this server broadcasts worldwide
 require_http_signatures: true
 
 database:
   driver: sqlite       # sqlite | postgres | mysql | mssql
-  dsn: openwaves.db    # file path for sqlite; DSN string for other drivers
+  dsn: "${OW_DB_DSN}"  # set OW_DB_DSN in .env or environment
 
 stations:
   - username: "morning-vibes"

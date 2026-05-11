@@ -21,14 +21,14 @@ import (
 
 // StationStatus is the JSON response type for admin station info.
 type StationStatus struct {
-	Username      string               `json:"username"`
-	IsLive        bool                 `json:"isLive"`
-	SegmentCount  int                  `json:"segmentCount"`
-	ListenerCount int                  `json:"listenerCount"`
-	IsRelaying    bool                 `json:"isRelaying"`
-	IsIngesting   bool                 `json:"isIngesting"`
+	Username      string                 `json:"username"`
+	IsLive        bool                   `json:"isLive"`
+	SegmentCount  int                    `json:"segmentCount"`
+	ListenerCount int                    `json:"listenerCount"`
+	IsRelaying    bool                   `json:"isRelaying"`
+	IsIngesting   bool                   `json:"isIngesting"`
 	AudioInput    broadcaster.AudioInput `json:"audioInput"`
-	IsStatic      bool                 `json:"isStatic"`
+	IsStatic      bool                   `json:"isStatic"`
 }
 
 // Handler returns an http.Handler (gorilla/mux sub-router) for all /admin/* routes.

@@ -165,4 +165,3 @@ func (m *Manager) IsRunning(username string) bool {
 	_, ok := m.processes[username]
 	return ok
 }
-

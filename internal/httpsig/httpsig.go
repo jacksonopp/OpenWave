@@ -19,8 +19,8 @@ import (
 
 // RemoteActor holds the fields we need from a fetched ActivityPub actor document.
 type RemoteActor struct {
-	Inbox     string    `json:"inbox"`
-	PublicKey ActorKey  `json:"publicKey"`
+	Inbox     string   `json:"inbox"`
+	PublicKey ActorKey `json:"publicKey"`
 }
 
 // ActorKey is the publicKey object from an ActivityPub actor.
