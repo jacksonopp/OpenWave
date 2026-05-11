@@ -14,7 +14,7 @@ import (
 
 func newTestRouter(cfg *config.Config, store *hls.Store, ks *keystore.Store) *mux.Router {
 r := mux.NewRouter()
-r.Handle("/stations/{username}/ingest/{filename}", Handler(cfg, store, ks)).Methods(http.MethodPost)
+r.Handle("/stations/{username}/ingest/{filename}", Handler(cfg, store, ks, nil)).Methods(http.MethodPost)
 return r
 }
 

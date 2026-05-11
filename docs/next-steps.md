@@ -43,15 +43,17 @@ A separate application for listeners (not admins).
 
 ---
 
-## 9. Announce Activity (Go-Live Notifications)
+## ✅ 9. Announce Activity (Go-Live Notifications)
 
-When a station transitions from offline to live (first segment received after a period of inactivity), the server should publish an `Announce` activity to all followers' inboxes, containing the HLS manifest URL.
+**Done.** When a station transitions from offline to live (first segment received after a period of inactivity), the server publishes an `Announce` activity to all followers' inboxes.
 
-- Detect transition: `!wasLive && store.IsLive(username)` — can be checked in the ingest handler after a successful `store.Add()`
-- Activity payload: standard ActivityPub `Announce` with `object` pointing to the station actor URL and an `attachment` or `url` field with the manifest URL
-- Send to all followers in `inbox.FollowerStore` for that station
+- Transition detected in `internal/ingest/handler.go`: `!wasLive && store.IsLive(username)` after `AcceptSegment`
+- `internal/announce/` package: `Announcer.NotifyGoLive(username)` fans out to all followers via `inbox.SendActivity`
+- `activity.Announce` struct added to `internal/activity/activity.go`
+- `inbox.SendActivity` exported (was `sendActivity`) for use outside the inbox package
+- Fan-out is fire-and-forget (goroutine); does not block the ingest HTTP response
 
-This enables Mastodon/Pleroma users who follow a station to receive a toot-style notification the moment a broadcast starts.
+Mastodon/Pleroma users who follow a station receive a notification the moment a broadcast starts.
 
 ---
 
@@ -67,14 +69,14 @@ The inbox currently accepts any POST without verifying the sender's identity. A 
 
 ---
 
-## 11. Persistent Follower Store
+## ✅ 11. Persistent Follower Store
 
-The follower store is currently in-memory. If the server restarts, all relay subscriptions are lost — relays would need to re-send `Follow` activities to reconnect.
+**Done.** The follower store is backed by SQLite (GORM) and survives server restarts.
 
-- Replace `inbox.FollowerStore`'s in-memory map with a simple file-backed or SQLite-backed store
-- Persist on every `Add`/`Remove` operation
-- Load on startup
-- Minimal schema: `(station_username, actor_url, inbox_url)`
+- `internal/inbox/gorm_store.go`: `GORMStore` implementing the `Store` interface; `FollowerRecord` GORM model with a composite unique index on `(station_username, actor_url)` preventing duplicate follows
+- `Store` interface extracted in `internal/inbox/store.go`; `MemoryStore` retained for tests
+- `config.DB()` exposes the shared GORM connection; `FollowerRecord` is auto-migrated on startup
+- Schema: `(id, station_username, actor_url, inbox_url, created_at)`
 
 ---
 
@@ -96,6 +98,35 @@ The protocol spec (`docs/core.md`) describes defederation — admins muting or b
 - Block list stored alongside the follower store
 - Relay poller: before storing a segment, check if the source is blocked
 - Inbox: reject Follow activities from blocked actors
+
+---
+
+## 14. Broadcaster Registration
+
+Currently, all stations are defined statically in `config.yaml` or created at runtime by an admin. This step adds a self-service registration flow for broadcasters who want to host a station on a given server.
+
+- Registration policy: `open` (anyone can register) or `approval` (admin must approve) — extends the existing `registration` config field
+- `POST /register` endpoint: accepts `username`, `display_name`, optional `summary`; creates a new channel + keypair
+- If `approval` policy: creates a pending request visible in the admin UI
+- `GET /admin/registrations` + `POST /admin/registrations/{id}/approve|reject` for admin review
+- Shares the existing SQLite DB and `keystore.Store`
+
+This is the path for multi-broadcaster deployments where the server operator is not the only person broadcasting.
+
+---
+
+## 15. Hybrid HLS + P2P (Future)
+
+An optional peer-to-peer segment distribution layer that reduces origin/relay bandwidth for large audiences while preserving the signed-segment trust model and licensing compliance.
+
+See [`docs/p2p-hybrid.md`](./p2p-hybrid.md) for the full design, including:
+
+- Tracker WebSocket endpoint for peer discovery and territory token issuance
+- Server-issued territory tokens that enforce `licenseTerritory` in the P2P swarm
+- Direct client `ProofOfListen` heartbeats for accurate ATH (Aggregate Tuning Hours) reporting
+- Why RSA-signed segments make P2P safer than typical CDN swarming
+
+**Prerequisites:** Steps 8–14 should be complete before starting P2P work. The tracker WebSocket is the natural first milestone.
 
 ---
 

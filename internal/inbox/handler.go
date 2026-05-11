@@ -93,7 +93,7 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 			Actor:  stationURL,
 			Object: act,
 		}
-		sendActivity(remote.Inbox, reject)
+		SendActivity(remote.Inbox, reject)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -111,7 +111,7 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 		Actor:  stationURL,
 		Object: act,
 	}
-	sendActivity(remote.Inbox, accept)
+	SendActivity(remote.Inbox, accept)
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -140,8 +140,8 @@ func fetchRemoteActor(actorURL string) (*remoteActor, error) {
 	return &ra, nil
 }
 
-// sendActivity marshals payload and POSTs it to inboxURL in a fire-and-forget goroutine.
-func sendActivity(inboxURL string, payload interface{}) {
+// SendActivity marshals payload and POSTs it to inboxURL in a fire-and-forget goroutine.
+func SendActivity(inboxURL string, payload interface{}) {
 	go func() {
 		data, err := json.Marshal(payload)
 		if err != nil {

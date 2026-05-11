@@ -45,6 +45,16 @@ func (p ProofOfListen) SignableString() string {
 	return fmt.Sprintf("%s\n%s\n%d\n%s", p.Actor, p.Object, p.ListenerCount, p.Timestamp)
 }
 
+// Announce is sent to all followers when a station transitions from offline to live.
+// The URL field contains the HLS manifest URL so clients can tune in immediately.
+type Announce struct {
+	Context string `json:"@context,omitempty"`
+	Type    string `json:"type"`   // always "Announce"
+	Actor   string `json:"actor"`  // station URL
+	Object  string `json:"object"` // station URL
+	URL     string `json:"url"`    // HLS manifest URL
+}
+
 // TerminateStream is sent by the source station to instruct all relays to
 // immediately drop the stream and clear their segment stores.
 type TerminateStream struct {

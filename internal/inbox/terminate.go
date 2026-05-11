@@ -22,7 +22,7 @@ func TerminateStation(username string, hlsStore *hls.Store, followerStore Store,
 		log.Printf("inbox: failed to list followers for %s: %v", username, err)
 	}
 	for _, f := range followers {
-		sendActivity(f.InboxURL, ts)
+		SendActivity(f.InboxURL, ts)
 	}
 	if len(followers) > 0 {
 		log.Printf("inbox: propagated TerminateStream to %d follower(s) of %s", len(followers), username)

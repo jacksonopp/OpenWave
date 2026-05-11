@@ -8,6 +8,7 @@ import (
 "strings"
 
 "github.com/gorilla/mux"
+"github.com/jacksonopp/openwaves/internal/announce"
 "github.com/jacksonopp/openwaves/internal/config"
 "github.com/jacksonopp/openwaves/internal/hls"
 "github.com/jacksonopp/openwaves/internal/keystore"
@@ -16,7 +17,9 @@ import (
 // Handler returns an http.HandlerFunc for POST /stations/{username}/ingest/{filename}.
 // The request body must be the raw bytes of a single .ts HLS segment.
 // The server signs the segment and adds it to the store.
-func Handler(cfg *config.Config, store *hls.Store, ks *keystore.Store) http.HandlerFunc {
+// If announcer is non-nil, a go-live Announce is sent to all followers on the
+// first segment that transitions the station from offline to live.
+func Handler(cfg *config.Config, store *hls.Store, ks *keystore.Store, announcer *announce.Announcer) http.HandlerFunc {
 ingestor := NewSegmentIngestor(store, ks)
 return func(w http.ResponseWriter, r *http.Request) {
 username := mux.Vars(r)["username"]
@@ -61,10 +64,16 @@ http.Error(w, "failed to read body", http.StatusInternalServerError)
 return
 }
 
+wasLive := store.IsLive(username)
+
 if err := ingestor.AcceptSegment(username, filename, data); err != nil {
 log.Printf("ingest: %s/%s: %v", username, filename, err)
 http.Error(w, "ingest error", http.StatusInternalServerError)
 return
+}
+
+if announcer != nil && !wasLive && store.IsLive(username) {
+go announcer.NotifyGoLive(username)
 }
 
 w.WriteHeader(http.StatusCreated)

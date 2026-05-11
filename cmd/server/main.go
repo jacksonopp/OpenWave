@@ -13,6 +13,7 @@ import (
 	"github.com/jacksonopp/openwaves/internal/actor"
 	"github.com/jacksonopp/openwaves/internal/admin"
 	"github.com/jacksonopp/openwaves/internal/adminui"
+	"github.com/jacksonopp/openwaves/internal/announce"
 	"github.com/jacksonopp/openwaves/internal/broadcaster"
 	"github.com/jacksonopp/openwaves/internal/config"
 	"github.com/jacksonopp/openwaves/internal/hls"
@@ -53,6 +54,7 @@ func main() {
 	followerStore := inbox.NewGORMStore(cfg.DB())
 	relayMgr := relay.NewManager(store, ks)
 	bcMgr := broadcaster.NewManager()
+	announcer := announce.New(followerStore, cfg)
 
 	router := mux.NewRouter()
 
@@ -70,7 +72,7 @@ func main() {
 
 	router.HandleFunc("/stations/{username}", stationHandler(cfg, store, ks)).Methods(http.MethodGet)
 
-	router.HandleFunc("/stations/{username}/ingest/{filename}", ingest.Handler(cfg, store, ks)).Methods(http.MethodPost)
+	router.HandleFunc("/stations/{username}/ingest/{filename}", ingest.Handler(cfg, store, ks, announcer)).Methods(http.MethodPost)
 
 	router.HandleFunc("/stations/{username}/hls/stream.m3u8", hls.ManifestHandler(cfg, store, 6)).Methods(http.MethodGet)
 
