@@ -32,6 +32,7 @@ Build the core logic that segments audio into HLS `.m3u8` format and serves it w
   - **Liveness** (`IsLive`): a station is considered live if a segment arrived within the last 20 seconds. Stale ring-buffer segments don't falsely indicate liveness.
   - **Listeners** (`TrackListener` / `ListenerCount`): every `GET stream.m3u8` request records the client IP. `ListenerCount` returns unique IPs active in the last 35 seconds.
   - **Ingest suspension** (`Suspend` / `Resume` / `IsSuspended`): `stream/stop` suspends the station; new ingest POSTs return `503` until `stream/start` resumes it.
+  - **Discontinuity tracking** (`MarkDiscontinuity`): increments a per-station version counter. Segments added after the call are stamped with the new version; the manifest emits `#EXT-X-DISCONTINUITY` between old and new segments so HLS clients resync automatically when the audio source changes.
 - **`internal/ingest/`** — `SegmentIngestor` accepts individual `.ts` segments POSTed by the broadcaster, signs each one, and stores it in the ring buffer. **FFmpeg runs on the broadcaster's machine, not the server.**
 - **`bin/broadcast.sh`** — broadcaster-side client script. Runs FFmpeg locally to produce `.ts` segments and POSTs each new segment to the server as it appears.
 
@@ -225,6 +226,8 @@ All require `Authorization: Bearer <admin_key>`.
 | `POST` | `/admin/stations/{username}/ingest/start` | Spawn `broadcast.sh` subprocess (body: `{"audio_type":"silence\|test_tone\|file","audio_file":""}`) |
 | `POST` | `/admin/stations/{username}/ingest/stop` | Kill the managed broadcast subprocess |
 | `POST` | `/admin/stations/{username}/ingest/input` | Hot-swap audio input while live (body: `{"type":"silence\|test_tone\|file","file":""}`) |
+| `POST` | `/admin/stations/{username}/hls/discontinuity` | Mark an audio source change; inserts `#EXT-X-DISCONTINUITY` in the manifest so HLS clients resync without interruption. Use when changing input from an external broadcaster (e.g. the TUI). |
+| `POST` | `/admin/stations/{username}/hls/clear` | Hard-flush the segment buffer (admin use only; causes a brief gap for connected clients). |
 | `POST` | `/admin/channels` | Create a new dynamic channel (body: `StationConfig`) |
 | `DELETE` | `/admin/channels/{username}` | Delete a dynamic channel (error if static) |
 | `GET` | `/admin/logs` | SSE stream of server log lines (`text/event-stream`) |
@@ -296,6 +299,8 @@ Each station has a configurable audio source, hot-swappable while live:
 | `test_tone` | `sine=frequency=440` | 440 Hz test tone |
 | `file` | `stream_loop -1 -i <path>` | Loops a local audio file indefinitely |
 
+Switching audio input restarts the internal FFmpeg process. The server marks an `#EXT-X-DISCONTINUITY` in the HLS manifest so connected clients automatically resync at the live edge — **no manual pause/play required**. Buffered segments from the previous source remain available during the ~6 second FFmpeg restart gap, so playback is uninterrupted.
+
 ```bash
 # Switch to a looping file while broadcasting
 curl -X POST http://localhost:8080/admin/stations/morning-vibes/ingest/input \
@@ -309,6 +314,8 @@ curl -X POST http://localhost:8080/admin/stations/morning-vibes/ingest/input \
   -H "Content-Type: application/json" \
   -d '{"type":"silence"}'
 ```
+
+External broadcasters using the TUI (or any tool that manages their own FFmpeg process) should call `POST /admin/stations/{username}/hls/discontinuity` when restarting their broadcast with a new audio source. This ensures the same seamless client transition.
 
 Config: add `admin_key` and `territory` to `config.yaml`:
 ```yaml
