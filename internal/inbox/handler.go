@@ -22,7 +22,7 @@ type remoteActor struct {
 // It accepts Follow and ProofOfListen activities from external servers.
 // If onTerminate is non-nil (relay servers), TerminateStream activities invoke the callback.
 // If onTerminate is nil (source servers), TerminateStream is silently accepted with 202.
-func Handler(cfg *config.Config, followerStore *FollowerStore, onTerminate func(actorURL, username string)) http.HandlerFunc {
+func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL, username string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		username := vars["username"]
@@ -78,7 +78,7 @@ func Handler(cfg *config.Config, followerStore *FollowerStore, onTerminate func(
 	}
 }
 
-func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, stationCfg config.StationConfig, stationURL string, followerStore *FollowerStore) {
+func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, stationCfg config.StationConfig, stationURL string, followerStore Store) {
 	remote, err := fetchRemoteActor(act.Actor)
 	if err != nil {
 		log.Printf("inbox: failed to fetch remote actor %s: %v", act.Actor, err)
@@ -99,10 +99,12 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 	}
 
 	// "open" or "allowlist" (allowlist treated as open for now)
-	followerStore.Add(stationCfg.Username, Follower{
+	if err := followerStore.Add(stationCfg.Username, Follower{
 		ActorURL: act.Actor,
 		InboxURL: remote.Inbox,
-	})
+	}); err != nil {
+		log.Printf("inbox: failed to persist follower %s: %v", act.Actor, err)
+	}
 
 	accept := activity.Accept{
 		Type:   "Accept",

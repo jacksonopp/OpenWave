@@ -33,7 +33,7 @@ type StationStatus struct {
 
 // Handler returns an http.Handler (gorilla/mux sub-router) for all /admin/* routes.
 // Mount it at /admin in the main router.
-func Handler(cfg *config.Config, store *hls.Store, followerStore *inbox.FollowerStore, relayMgr *relay.Manager, stream *logstream.Stream, bcMgr *broadcaster.Manager, ks *keystore.Store) http.Handler {
+func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, stream *logstream.Stream, bcMgr *broadcaster.Manager, ks *keystore.Store) http.Handler {
 	r := mux.NewRouter()
 	r.Use(authMiddleware(cfg.AdminKey))
 	r.HandleFunc("/admin/stations", listStationsHandler(cfg, store, relayMgr, bcMgr)).Methods(http.MethodGet)
@@ -112,7 +112,7 @@ func getStationHandler(cfg *config.Config, store *hls.Store, relayMgr *relay.Man
 	}
 }
 
-func stopStreamHandler(cfg *config.Config, store *hls.Store, followerStore *inbox.FollowerStore, relayMgr *relay.Manager, bcMgr *broadcaster.Manager) http.HandlerFunc {
+func stopStreamHandler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, bcMgr *broadcaster.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		username := mux.Vars(r)["username"]
 		registry := cfg.Registry()

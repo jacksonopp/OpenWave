@@ -15,7 +15,7 @@ import (
 )
 
 // makeRouter wraps the Handler in a gorilla/mux router so {username} is populated.
-func makeRouter(cfg *config.Config, fs *FollowerStore) http.Handler {
+func makeRouter(cfg *config.Config, fs Store) http.Handler {
 	r := mux.NewRouter()
 	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil)).Methods(http.MethodPost)
 	return r
@@ -83,7 +83,7 @@ func TestHandler_Follow_Open(t *testing.T) {
 	// Accept is sent in a goroutine; give it a moment.
 	time.Sleep(50 * time.Millisecond)
 
-	followers := fs.List("teststation")
+	followers, _ := fs.List("teststation")
 	if len(followers) != 1 {
 		t.Fatalf("expected 1 follower, got %d", len(followers))
 	}
@@ -138,7 +138,7 @@ func TestHandler_Follow_Closed(t *testing.T) {
 
 	time.Sleep(50 * time.Millisecond)
 
-	followers := fs.List("teststation")
+	followers, _ := fs.List("teststation")
 	if len(followers) != 0 {
 		t.Errorf("expected 0 followers for closed station, got %d", len(followers))
 	}
@@ -199,7 +199,7 @@ func TestHandler_TerminateStream_PropagatestoFollowers(t *testing.T) {
 
 	cfg := testConfig("open")
 	fs := NewFollowerStore()
-	fs.Add("teststation", Follower{ActorURL: followerSrv.URL, InboxURL: followerSrv.URL + "/inbox"})
+	_ = fs.Add("teststation", Follower{ActorURL: followerSrv.URL, InboxURL: followerSrv.URL + "/inbox"})
 	router := makeRouter(cfg, fs)
 
 	body, _ := json.Marshal(activity.TerminateStream{

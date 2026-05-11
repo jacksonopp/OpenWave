@@ -16,7 +16,7 @@ import (
 	"github.com/jacksonopp/openwaves/internal/relay"
 )
 
-func testSetup() (*config.Config, *hls.Store, *inbox.FollowerStore, *relay.Manager, *logstream.Stream, *broadcaster.Manager, *keystore.Store) {
+func testSetup() (*config.Config, *hls.Store, inbox.Store, *relay.Manager, *logstream.Stream, *broadcaster.Manager, *keystore.Store) {
 	cfg := &config.Config{
 		Domain:   "example.com",
 		Scheme:   "http",

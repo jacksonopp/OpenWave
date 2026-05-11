@@ -47,7 +47,10 @@ func main() {
 	logStream := logstream.New()
 	log.SetOutput(io.MultiWriter(os.Stderr, logStream))
 
-	followerStore := inbox.NewFollowerStore()
+	if err := cfg.DB().AutoMigrate(&inbox.FollowerRecord{}); err != nil {
+		log.Fatalf("failed to migrate follower store: %v", err)
+	}
+	followerStore := inbox.NewGORMStore(cfg.DB())
 	relayMgr := relay.NewManager(store, ks)
 	bcMgr := broadcaster.NewManager()
 

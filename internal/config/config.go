@@ -8,6 +8,7 @@ import (
 "github.com/jacksonopp/openwaves/internal/channelstore"
 "github.com/jacksonopp/openwaves/internal/db"
 "gopkg.in/yaml.v3"
+"gorm.io/gorm"
 )
 
 type RegistrationPolicy string
@@ -46,6 +47,7 @@ mu              sync.RWMutex
 dynamicStations []StationConfig
 channelStore    channelstore.Store
 staticSet       map[string]struct{}
+gormDB          *gorm.DB
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -88,6 +90,7 @@ return nil, fmt.Errorf("config: failed to open database: %w", err)
 if err := db.Migrate(gormDB, &channelstore.Station{}); err != nil {
 return nil, fmt.Errorf("config: failed to migrate database: %w", err)
 }
+cfg.gormDB = gormDB
 cfg.channelStore = channelstore.New(gormDB)
 
 cfg.staticSet = make(map[string]struct{}, len(cfg.Stations))
@@ -112,6 +115,11 @@ func (c *Config) SetChannelStore(s channelstore.Store) {
 c.mu.Lock()
 defer c.mu.Unlock()
 c.channelStore = s
+}
+
+// DB returns the underlying *gorm.DB instance.
+func (c *Config) DB() *gorm.DB {
+return c.gormDB
 }
 
 // Registry returns all known stations (static + dynamic).
