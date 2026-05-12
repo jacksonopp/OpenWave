@@ -47,16 +47,31 @@ const NAV_ITEMS = [
       </svg>
     ),
   },
+  {
+    label: 'Registrations',
+    to: '/admin/registrations' as const,
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    ),
+  },
 ] as const;
 
 export default function Sidebar() {
-  const { logout } = useAuth();
+  const { logout, username } = useAuth();
   const navigate = useNavigate();
 
   function handleUserClick() {
     logout();
     navigate({ to: '/login' });
   }
+
+  const displayName = username ?? 'Admin';
+  const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
     <aside className={styles.sidebar}>
@@ -93,10 +108,10 @@ export default function Sidebar() {
       </nav>
 
       <button className={styles.userSection} onClick={handleUserClick}>
-        <div className={styles.avatar}>AM</div>
+        <div className={styles.avatar}>{initials}</div>
         <div className={styles.userInfo}>
-          <span className={styles.userName}>Admin User</span>
-          <span className={styles.userEmail}>admin@waves.fm</span>
+          <span className={styles.userName}>{displayName}</span>
+          <span className={styles.userEmail}>Click to sign out</span>
         </div>
         <svg className={styles.chevron} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <polyline points="9 18 15 12 9 6" />

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +16,7 @@ import (
 	"github.com/jacksonopp/openwaves/internal/admin"
 	"github.com/jacksonopp/openwaves/internal/adminui"
 	"github.com/jacksonopp/openwaves/internal/announce"
+	"github.com/jacksonopp/openwaves/internal/auth"
 	"github.com/jacksonopp/openwaves/internal/broadcaster"
 	"github.com/jacksonopp/openwaves/internal/config"
 	"github.com/jacksonopp/openwaves/internal/hls"
@@ -50,13 +53,47 @@ func main() {
 	logStream := logstream.New()
 	log.SetOutput(io.MultiWriter(os.Stderr, logStream))
 
-	if err := cfg.DB().AutoMigrate(&inbox.FollowerRecord{}, &inbox.AllowlistRecord{}, &inbox.BlockRecord{}, &registration.RegistrationRecord{}); err != nil {
+	if err := cfg.DB().AutoMigrate(&inbox.FollowerRecord{}, &inbox.AllowlistRecord{}, &inbox.BlockRecord{}, &registration.RegistrationRecord{}, &auth.UserRecord{}, &auth.UserStationRecord{}, &auth.RefreshTokenRecord{}); err != nil {
 		log.Fatalf("failed to migrate stores: %v", err)
 	}
 	followerStore := inbox.NewGORMStore(cfg.DB())
 	allowlistStore := inbox.NewAllowlistStore(cfg.DB())
 	blockStore := inbox.NewGORMBlockStore(cfg.DB())
 	regStore := registration.NewGORMStore(cfg.DB())
+	authStore := auth.NewGORMStore(cfg.DB())
+
+	// Ensure JWT secret is set; auto-generate if missing (tokens invalidate on restart).
+	jwtSecret := cfg.JWTSecret
+	if jwtSecret == "" {
+		b := make([]byte, 32)
+		if _, err := rand.Read(b); err != nil {
+			log.Fatalf("failed to generate JWT secret: %v", err)
+		}
+		jwtSecret = hex.EncodeToString(b)
+		log.Println("WARNING: jwt_secret not set in config — tokens will invalidate on server restart. Set jwt_secret in config.yaml for production.")
+	}
+
+	// Seed superadmin from config if none exists.
+	if cfg.AdminPassword != "" {
+		hasSuperadmin, err := authStore.HasSuperadmin()
+		if err != nil {
+			log.Fatalf("failed to check for superadmin: %v", err)
+		}
+		if !hasSuperadmin {
+			username := cfg.AdminUsername
+			if username == "" {
+				username = "admin"
+			}
+			hash, err := auth.HashPassword(cfg.AdminPassword)
+			if err != nil {
+				log.Fatalf("failed to hash admin password: %v", err)
+			}
+			if _, err := authStore.CreateUser(username, hash, auth.RoleSuperadmin); err != nil {
+				log.Fatalf("failed to create superadmin user: %v", err)
+			}
+			log.Printf("Seeded superadmin user: %s", username)
+		}
+	}
 
 	// Seed allowlist and blocklist from config
 	for _, station := range cfg.Stations {
@@ -79,11 +116,14 @@ func main() {
 	router := mux.NewRouter()
 
 	// Admin API routes — must be registered before the SPA catch-all.
-	adminH := admin.Handler(cfg, store, followerStore, relayMgr, logStream, bcMgr, ks, allowlistStore, blockStore, regStore)
+	adminH := admin.Handler(cfg, store, followerStore, relayMgr, logStream, bcMgr, ks, allowlistStore, blockStore, regStore, authStore, jwtSecret)
 	router.PathPrefix("/admin/stations").Handler(adminH)
 	router.PathPrefix("/admin/channels").Handler(adminH)
 	router.PathPrefix("/admin/registrations").Handler(adminH)
 	router.Handle("/admin/logs", adminH)
+
+	// Auth routes (public — no middleware).
+	router.PathPrefix("/auth/").Handler(auth.Handler(authStore, jwtSecret))
 
 	router.HandleFunc("/ns/openwaves", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/ld+json")
@@ -106,7 +146,7 @@ func main() {
 
 	router.HandleFunc("/stations/{username}/inbox", inbox.Handler(cfg, followerStore, nil, ks, verifier, allowlistStore, blockStore)).Methods(http.MethodPost)
 
-	router.HandleFunc("/register", registration.RegisterHandler(cfg, regStore, ks, bcMgr)).Methods(http.MethodPost)
+	router.HandleFunc("/register", registration.RegisterHandler(cfg, regStore, ks, bcMgr, authStore)).Methods(http.MethodPost)
 
 	// SPA catch-all — must be last so API routes take priority.
 	router.PathPrefix("/").Handler(adminui.Handler())

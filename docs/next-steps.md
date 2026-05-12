@@ -71,15 +71,14 @@ Mastodon/Pleroma users who follow a station receive a notification the moment a 
 
 ---
 
-## 10. HTTP Signature Verification on Inbox
+## ✅ 10. HTTP Signature Verification on Inbox
 
-The inbox currently accepts any POST without verifying the sender's identity. A malicious actor could send arbitrary `Follow` or `ProofOfListen` activities.
+**Done.** All inbox `POST` requests are verified against the sender's published ActivityPub public key before processing.
 
-- Implement ActivityPub HTTP Signature verification (`Signature` header) on all inbox requests
-- Fetch the sender's actor document to retrieve their public key, then verify the request signature
-- Cache fetched public keys with a short TTL to avoid per-request fetches
-- Return `401 Unauthorized` for requests with missing or invalid signatures
-- This is required for production federation with the broader Fediverse
+- `internal/httpsig/` package: `Verifier` (RSA-SHA256 via `go-fed/httpsig`, 5-minute key cache), `Sign` (outgoing requests), `FetchActor` (remote actor document fetch)
+- `Verifier.Verify` checks: `Date` skew (±30 s), `Digest` header body integrity, RSA-SHA256 signature
+- `cfg.RequireHTTPSig` (`require_http_signatures: true` in `config.yaml`): when true, unsigned/invalid requests are rejected with `401`; when false (default), failures are logged but requests are accepted
+- Outgoing `Accept`/`Reject` activities are also signed with the station's RSA keypair
 
 ---
 
@@ -94,24 +93,23 @@ The inbox currently accepts any POST without verifying the sender's identity. A 
 
 ---
 
-## 12. Allowlist Relay Policy
+## ✅ 12. Allowlist Relay Policy
 
-The `relay_policy: allowlist` config value is defined but not enforced — it currently behaves the same as `open`. 
+**Done.** `relay_policy: allowlist` is enforced in the inbox `Follow` handler.
 
-- Add an `allowlist` section per station in `config.yaml` (array of allowed actor URLs or domains)
-- In the inbox `Follow` handler, when `relay_policy == "allowlist"`, check the actor URL against the allowlist before accepting
-- Return a `Reject` activity if the actor is not on the list
+- `internal/inbox/allowlist.go`: `AllowlistStore` interface, `GORMAllowlistStore` (SQLite), `MemoryAllowlistStore` (tests)
+- When `relay_policy == "allowlist"`, actors not in the list receive a signed `Reject` activity
+- Admin API: `GET/POST/DELETE /admin/stations/{username}/allowlist`
 
 ---
 
-## 13. Defederation Controls
+## ✅ 13. Defederation Controls
 
-The protocol spec (`docs/core.md`) describes defederation — admins muting or blocking specific federated streams. Not yet implemented.
+**Done.** Admins can block/unblock specific actors per station.
 
-- Admin API endpoints: `POST /admin/stations/{username}/block` and `/unblock` (body: `{"actor_url":"..."}`)
-- Block list stored alongside the follower store
-- Relay poller: before storing a segment, check if the source is blocked
-- Inbox: reject Follow activities from blocked actors
+- `internal/inbox/block.go`: `BlockStore` interface, `GORMBlockStore` (SQLite), `MemoryBlockStore` (tests)
+- Blocked actors are rejected at the inbox `Follow` handler and removed from the follower store on block
+- Admin API: `GET/POST/DELETE /admin/stations/{username}/block`
 
 ---
 
@@ -139,6 +137,53 @@ See [`docs/p2p-hybrid.md`](./p2p-hybrid.md) for the full design, including:
 - Why RSA-signed segments make P2P safer than typical CDN swarming
 
 **Prerequisites:** Steps 8–14 should be complete before starting P2P work. The tracker WebSocket is the natural first milestone.
+
+---
+
+## 16. Authentication & Authorization
+
+The current admin system uses a single static `admin_key` from `config.yaml`, stored in `localStorage` and sent as a `Bearer` token. This is not suitable for multi-user deployments or station-owner self-service.
+
+- Replace static key with **username + password login** backed by bcrypt hashing; issue short-lived **JWT access tokens** with a refresh token flow
+- **Role-based access**: `superadmin` (full access) vs. `station_owner` (can manage only their own stations)
+- Station ownership model: each registered station is linked to an owner user account; registration approval flow creates the owner account
+- `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` endpoints
+- Admin middleware updated to validate JWT claims and enforce role/ownership checks
+- UI login page updated; admin API key removed from `localStorage` in favour of secure cookie or short-lived token
+
+---
+
+## 17. Moderation & Federation UI
+
+The backend for block lists, allowlists, follower management, and registration review is fully implemented but the admin UI pages are empty stubs.
+
+- **Moderation page**: per-station block list (view, add, remove); surfaces existing `GET/POST/DELETE /admin/stations/{username}/block`
+- **Federation page**: per-station follower list, allowlist management; surfaces existing `GET/POST/DELETE /admin/stations/{username}/allowlist` and `GET /admin/stations/{username}/followers`
+- **Registration review**: visible when `registration: approval`; approve/reject pending requests via existing `GET /admin/registrations` + approve/reject endpoints
+
+---
+
+## 18. Listener Metrics & ATH Reporting
+
+`ProofOfListen` heartbeats from relays are currently logged to stdout and discarded. Accurate Aggregate Tuning Hours (ATH) are required for SoundExchange/PPL royalty reporting.
+
+- Persist heartbeat data in SQLite: `(station_username, relay_id, listener_count, timestamp)`
+- Aggregate per-station listener count in real time (sum of latest heartbeats within the 60-second offline window)
+- Admin API: `GET /admin/stations/{username}/metrics?from=&to=` returning time-series listener counts
+- Admin UI: listener count chart on the Overview page; per-station breakdown on the Streams page
+- Direct client `ProofOfListen` heartbeats (from P2P hybrid work, Step 15) feed the same pipeline
+
+---
+
+## 19. Now Playing / Stream Metadata
+
+Broadcasters have no way to push track title or artist alongside the audio. This metadata is useful for the client listener UI and for Fediverse `Announce` activity payloads.
+
+- Broadcaster `POST`s optional `title` and `artist` fields alongside each ingest segment (or via a separate `POST /stations/{username}/nowplaying` endpoint)
+- Stored in the HLS segment store alongside the segment; injected into the `EXT-X-PROGRAM-DATE-TIME` and a custom `EXT-X-OPENWAVES-METADATA` tag in the live manifest
+- Station actor JSON-LD gains `nowPlaying: { title, artist, updatedAt }` field (updated at request time)
+- `Announce` activity payload includes `nowPlaying` when available
+- Client listener UI displays track info in the player panel
 
 ---
 

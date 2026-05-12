@@ -3,7 +3,8 @@ import AdminLayout from '../components/admin/AdminLayout'
 
 export const Route = createFileRoute('/admin')({
   beforeLoad: () => {
-    if (!localStorage.getItem('adminKey')) {
+    const hasAuth = localStorage.getItem('jwtToken') || localStorage.getItem('adminKey');
+    if (!hasAuth) {
       throw redirect({ to: '/login' })
     }
   },

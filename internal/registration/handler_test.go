@@ -37,7 +37,7 @@ func TestRegisterDisabled(t *testing.T) {
 	regStore := NewMemoryStore()
 	ks := keystore.NewStore(t.TempDir())
 	bcMgr := broadcaster.NewManager()
-	h := RegisterHandler(cfg, regStore, ks, bcMgr)
+	h := RegisterHandler(cfg, regStore, ks, bcMgr, nil)
 
 	rr := doRegisterRequest(h, map[string]string{"username": "newuser"})
 	if rr.Code != http.StatusForbidden {
@@ -50,7 +50,7 @@ func TestRegisterAdminOnly(t *testing.T) {
 	regStore := NewMemoryStore()
 	ks := keystore.NewStore(t.TempDir())
 	bcMgr := broadcaster.NewManager()
-	h := RegisterHandler(cfg, regStore, ks, bcMgr)
+	h := RegisterHandler(cfg, regStore, ks, bcMgr, nil)
 
 	rr := doRegisterRequest(h, map[string]string{"username": "newuser"})
 	if rr.Code != http.StatusForbidden {
@@ -64,7 +64,7 @@ func TestRegisterOpen(t *testing.T) {
 	regStore := NewMemoryStore()
 	ks := keystore.NewStore(t.TempDir())
 	bcMgr := broadcaster.NewManager()
-	h := RegisterHandler(cfg, regStore, ks, bcMgr)
+	h := RegisterHandler(cfg, regStore, ks, bcMgr, nil)
 
 	rr := doRegisterRequest(h, map[string]string{
 		"username":     "newuser",
@@ -84,7 +84,7 @@ func TestRegisterApproval(t *testing.T) {
 	regStore := NewMemoryStore()
 	ks := keystore.NewStore(t.TempDir())
 	bcMgr := broadcaster.NewManager()
-	h := RegisterHandler(cfg, regStore, ks, bcMgr)
+	h := RegisterHandler(cfg, regStore, ks, bcMgr, nil)
 
 	rr := doRegisterRequest(h, map[string]string{
 		"username":     "pendinguser",
@@ -105,7 +105,7 @@ func TestRegisterDuplicateUsername(t *testing.T) {
 	regStore := NewMemoryStore()
 	ks := keystore.NewStore(t.TempDir())
 	bcMgr := broadcaster.NewManager()
-	h := RegisterHandler(cfg, regStore, ks, bcMgr)
+	h := RegisterHandler(cfg, regStore, ks, bcMgr, nil)
 
 	rr := doRegisterRequest(h, map[string]string{"username": "existing-station"})
 	if rr.Code != http.StatusConflict {
@@ -118,7 +118,7 @@ func TestRegisterInvalidUsername(t *testing.T) {
 	regStore := NewMemoryStore()
 	ks := keystore.NewStore(t.TempDir())
 	bcMgr := broadcaster.NewManager()
-	h := RegisterHandler(cfg, regStore, ks, bcMgr)
+	h := RegisterHandler(cfg, regStore, ks, bcMgr, nil)
 
 	invalidUsernames := []string{
 		"ab",                                          // too short

@@ -15,7 +15,7 @@ func testRegHandler(t *testing.T, regStore registration.Store) http.Handler {
 	ks := keystore.NewStore(t.TempDir())
 	als := inbox.NewMemoryAllowlistStore()
 	bs := inbox.NewMemoryBlockStore()
-	return Handler(cfg, store, followerStore, relayMgr, stream, bcMgr, ks, als, bs, regStore)
+	return Handler(cfg, store, followerStore, relayMgr, stream, bcMgr, ks, als, bs, regStore, nil, "")
 }
 
 func TestListRegistrations(t *testing.T) {

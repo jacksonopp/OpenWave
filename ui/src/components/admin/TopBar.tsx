@@ -14,7 +14,8 @@ export default function TopBar({ activeTab }: TopBarProps) {
 
   const handleAdminClick = (e: React.MouseEvent) => {
     e.preventDefault()
-    if (localStorage.getItem('adminKey')) {
+    const hasAuth = localStorage.getItem('jwtToken') || localStorage.getItem('adminKey')
+    if (hasAuth) {
       navigate({ to: '/admin/streams' })
     } else {
       navigate({ to: '/login' })

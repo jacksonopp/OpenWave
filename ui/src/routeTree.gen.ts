@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminStreamsRouteImport } from './routes/admin.streams'
+import { Route as AdminRegistrationsRouteImport } from './routes/admin.registrations'
 import { Route as AdminOverviewRouteImport } from './routes/admin.overview'
 import { Route as AdminModerationRouteImport } from './routes/admin.moderation'
 import { Route as AdminFederationRouteImport } from './routes/admin.federation'
@@ -43,6 +44,11 @@ const AdminStreamsRoute = AdminStreamsRouteImport.update({
   path: '/streams',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminRegistrationsRoute = AdminRegistrationsRouteImport.update({
+  id: '/registrations',
+  path: '/registrations',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminOverviewRoute = AdminOverviewRouteImport.update({
   id: '/overview',
   path: '/overview',
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/admin/federation': typeof AdminFederationRoute
   '/admin/moderation': typeof AdminModerationRoute
   '/admin/overview': typeof AdminOverviewRoute
+  '/admin/registrations': typeof AdminRegistrationsRoute
   '/admin/streams': typeof AdminStreamsRoute
   '/admin/': typeof AdminIndexRoute
 }
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/admin/federation': typeof AdminFederationRoute
   '/admin/moderation': typeof AdminModerationRoute
   '/admin/overview': typeof AdminOverviewRoute
+  '/admin/registrations': typeof AdminRegistrationsRoute
   '/admin/streams': typeof AdminStreamsRoute
   '/admin': typeof AdminIndexRoute
 }
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   '/admin/federation': typeof AdminFederationRoute
   '/admin/moderation': typeof AdminModerationRoute
   '/admin/overview': typeof AdminOverviewRoute
+  '/admin/registrations': typeof AdminRegistrationsRoute
   '/admin/streams': typeof AdminStreamsRoute
   '/admin/': typeof AdminIndexRoute
 }
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
     | '/admin/federation'
     | '/admin/moderation'
     | '/admin/overview'
+    | '/admin/registrations'
     | '/admin/streams'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/admin/federation'
     | '/admin/moderation'
     | '/admin/overview'
+    | '/admin/registrations'
     | '/admin/streams'
     | '/admin'
   id:
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/admin/federation'
     | '/admin/moderation'
     | '/admin/overview'
+    | '/admin/registrations'
     | '/admin/streams'
     | '/admin/'
   fileRoutesById: FileRoutesById
@@ -164,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminStreamsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/registrations': {
+      id: '/admin/registrations'
+      path: '/registrations'
+      fullPath: '/admin/registrations'
+      preLoaderRoute: typeof AdminRegistrationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/overview': {
       id: '/admin/overview'
       path: '/overview'
@@ -192,6 +211,7 @@ interface AdminRouteChildren {
   AdminFederationRoute: typeof AdminFederationRoute
   AdminModerationRoute: typeof AdminModerationRoute
   AdminOverviewRoute: typeof AdminOverviewRoute
+  AdminRegistrationsRoute: typeof AdminRegistrationsRoute
   AdminStreamsRoute: typeof AdminStreamsRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -200,6 +220,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminFederationRoute: AdminFederationRoute,
   AdminModerationRoute: AdminModerationRoute,
   AdminOverviewRoute: AdminOverviewRoute,
+  AdminRegistrationsRoute: AdminRegistrationsRoute,
   AdminStreamsRoute: AdminStreamsRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

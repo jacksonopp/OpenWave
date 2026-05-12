@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/gorilla/mux"
+	"github.com/jacksonopp/openwaves/internal/auth"
 	"github.com/jacksonopp/openwaves/internal/broadcaster"
 	"github.com/jacksonopp/openwaves/internal/config"
 	"github.com/jacksonopp/openwaves/internal/hls"
@@ -20,6 +22,16 @@ import (
 	"github.com/jacksonopp/openwaves/internal/registration"
 	"github.com/jacksonopp/openwaves/internal/relay"
 )
+
+type contextKey string
+
+const claimsKey contextKey = "auth_claims"
+
+// ClaimsFromContext retrieves auth claims injected by the auth middleware.
+func ClaimsFromContext(ctx context.Context) *auth.Claims {
+	c, _ := ctx.Value(claimsKey).(*auth.Claims)
+	return c
+}
 
 // StationStatus is the JSON response type for admin station info.
 type StationStatus struct {
@@ -35,9 +47,11 @@ type StationStatus struct {
 
 // Handler returns an http.Handler (gorilla/mux sub-router) for all /admin/* routes.
 // Mount it at /admin in the main router.
-func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, stream *logstream.Stream, bcMgr *broadcaster.Manager, ks *keystore.Store, allowlistStore inbox.AllowlistStore, blockStore inbox.BlockStore, regStore registration.Store) http.Handler {
+// authStore and jwtSecret are used to validate JWT tokens; authStore may be nil
+// during startup before the auth package is initialized (falls back to admin_key only).
+func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, stream *logstream.Stream, bcMgr *broadcaster.Manager, ks *keystore.Store, allowlistStore inbox.AllowlistStore, blockStore inbox.BlockStore, regStore registration.Store, authStore auth.Store, jwtSecret string) http.Handler {
 	r := mux.NewRouter()
-	r.Use(authMiddleware(cfg.AdminKey))
+	r.Use(authMiddleware(cfg.AdminKey, authStore, jwtSecret))
 	r.HandleFunc("/admin/stations", listStationsHandler(cfg, store, relayMgr, bcMgr)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/stations/{username}", getStationHandler(cfg, store, relayMgr, bcMgr)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/stations/{username}/stream/stop", stopStreamHandler(cfg, store, followerStore, relayMgr, bcMgr, ks)).Methods(http.MethodPost)
@@ -55,28 +69,45 @@ func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, re
 	r.HandleFunc("/admin/stations/{username}/block", addBlockHandler(blockStore, followerStore)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/stations/{username}/block", removeBlockHandler(blockStore)).Methods(http.MethodDelete)
 	r.HandleFunc("/admin/stations/{username}/block", listBlockHandler(blockStore)).Methods(http.MethodGet)
+	r.HandleFunc("/admin/stations/{username}/followers", listFollowersHandler(followerStore)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/channels", createChannelHandler(cfg, ks, bcMgr)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/channels/{username}", deleteChannelHandler(cfg)).Methods(http.MethodDelete)
 	r.HandleFunc("/admin/registrations", listRegistrationsHandler(regStore)).Methods(http.MethodGet)
-	r.HandleFunc("/admin/registrations/{id}/approve", approveRegistrationHandler(cfg, ks, regStore)).Methods(http.MethodPost)
+	r.HandleFunc("/admin/registrations/{id}/approve", approveRegistrationHandler(cfg, ks, regStore, authStore)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/registrations/{id}/reject", rejectRegistrationHandler(regStore)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/logs", stream.Handler()).Methods(http.MethodGet)
 	return r
 }
 
-func authMiddleware(adminKey string) mux.MiddlewareFunc {
+// authMiddleware accepts either a legacy Bearer admin_key or a valid JWT.
+// On success it injects *auth.Claims into the request context (nil for legacy key auth).
+func authMiddleware(adminKey string, authStore auth.Store, jwtSecret string) mux.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if adminKey == "" {
-				http.Error(w, "admin API disabled", http.StatusForbidden)
-				return
-			}
-			auth := r.Header.Get("Authorization")
-			if auth != "Bearer "+adminKey {
+			token := auth.ExtractBearer(r)
+			if token == "" {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
-			next.ServeHTTP(w, r)
+
+			// Legacy admin_key: exact match grants superadmin-equivalent access.
+			if adminKey != "" && token == adminKey {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			// JWT path.
+			if jwtSecret == "" || authStore == nil {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			claims, err := auth.ValidateClaims(token, jwtSecret)
+			if err != nil {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			ctx := context.WithValue(r.Context(), claimsKey, claims)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
@@ -518,6 +549,22 @@ func listBlockHandler(blockStore inbox.BlockStore) http.HandlerFunc {
 	}
 }
 
+func listFollowersHandler(followerStore inbox.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := mux.Vars(r)["username"]
+		followers, err := followerStore.List(username)
+		if err != nil {
+			http.Error(w, "failed to list followers: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if followers == nil {
+			followers = []inbox.Follower{}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(followers)
+	}
+}
+
 func listRegistrationsHandler(regStore registration.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		status := r.URL.Query().Get("status")
@@ -546,7 +593,7 @@ func listRegistrationsHandler(regStore registration.Store) http.HandlerFunc {
 	}
 }
 
-func approveRegistrationHandler(cfg *config.Config, ks *keystore.Store, regStore registration.Store) http.HandlerFunc {
+func approveRegistrationHandler(cfg *config.Config, ks *keystore.Store, regStore registration.Store, authStore auth.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := mux.Vars(r)["id"]
 		idU64, err := strconv.ParseUint(idStr, 10, 64)
@@ -571,6 +618,17 @@ func approveRegistrationHandler(cfg *config.Config, ks *keystore.Store, regStore
 			http.Error(w, "failed to update status: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
+
+		// If the registration has a stored password hash, create a station_owner user account.
+		if authStore != nil && rec.PasswordHash != "" {
+			user, err := authStore.CreateUser(rec.Username, rec.PasswordHash, auth.RoleStationOwner)
+			if err != nil {
+				log.Printf("admin: failed to create user account for approved registration %s: %v", rec.Username, err)
+			} else if err := authStore.AddStationOwnership(user.ID, rec.Username); err != nil {
+				log.Printf("admin: failed to link ownership for %s: %v", rec.Username, err)
+			}
+		}
+
 		w.WriteHeader(http.StatusOK)
 	}
 }

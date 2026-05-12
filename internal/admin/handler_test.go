@@ -39,7 +39,7 @@ func testHandler(cfg *config.Config, store *hls.Store, followerStore inbox.Store
 	als := inbox.NewMemoryAllowlistStore()
 	bs := inbox.NewMemoryBlockStore()
 	regStore := registration.NewMemoryStore()
-	return Handler(cfg, store, followerStore, relayMgr, stream, bcMgr, ks, als, bs, regStore)
+	return Handler(cfg, store, followerStore, relayMgr, stream, bcMgr, ks, als, bs, regStore, nil, "")
 }
 
 func doRequest(h http.Handler, method, path string, body []byte, key string) *httptest.ResponseRecorder {
@@ -65,8 +65,9 @@ func TestAdminDisabled(t *testing.T) {
 	h := testHandler(cfg, store, followerStore, relayMgr, stream, bcMgr, ks)
 
 	rr := doRequest(h, http.MethodGet, "/admin/stations", nil, "")
-	if rr.Code != http.StatusForbidden {
-		t.Errorf("expected 403, got %d", rr.Code)
+	// With no admin_key and no JWT configured, any request without a token is 401.
+	if rr.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401, got %d", rr.Code)
 	}
 }
 

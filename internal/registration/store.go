@@ -16,18 +16,20 @@ const (
 
 // RegistrationRecord is the GORM model for pending broadcaster registrations.
 type RegistrationRecord struct {
-	ID          uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	Username    string    `gorm:"uniqueIndex;not null"     json:"username"`
-	DisplayName string    `json:"display_name"`
-	Summary     string    `json:"summary"`
-	Status      string    `gorm:"default:'pending'"        json:"status"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID           uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	Username     string    `gorm:"uniqueIndex;not null"     json:"username"`
+	DisplayName  string    `json:"display_name"`
+	Summary      string    `json:"summary"`
+	Status       string    `gorm:"default:'pending'"        json:"status"`
+	PasswordHash string    `gorm:"default:''"               json:"-"` // stored for approval flow; empty for admin-created
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // Store defines the persistence contract for broadcaster registration requests.
 type Store interface {
 	Create(username, displayName, summary string) (*RegistrationRecord, error)
+	CreateWithPassword(username, displayName, summary, passwordHash string) (*RegistrationRecord, error)
 	List() ([]RegistrationRecord, error)
 	ListByStatus(status string) ([]RegistrationRecord, error)
 	Get(id uint) (*RegistrationRecord, error)
@@ -43,11 +45,16 @@ func NewGORMStore(db *gorm.DB) *GORMStore {
 }
 
 func (g *GORMStore) Create(username, displayName, summary string) (*RegistrationRecord, error) {
+	return g.CreateWithPassword(username, displayName, summary, "")
+}
+
+func (g *GORMStore) CreateWithPassword(username, displayName, summary, passwordHash string) (*RegistrationRecord, error) {
 	rec := RegistrationRecord{
-		Username:    username,
-		DisplayName: displayName,
-		Summary:     summary,
-		Status:      StatusPending,
+		Username:     username,
+		DisplayName:  displayName,
+		Summary:      summary,
+		Status:       StatusPending,
+		PasswordHash: passwordHash,
 	}
 	if err := g.db.Create(&rec).Error; err != nil {
 		return nil, err
@@ -96,6 +103,10 @@ func NewMemoryStore() *MemoryStore {
 }
 
 func (m *MemoryStore) Create(username, displayName, summary string) (*RegistrationRecord, error) {
+	return m.CreateWithPassword(username, displayName, summary, "")
+}
+
+func (m *MemoryStore) CreateWithPassword(username, displayName, summary, passwordHash string) (*RegistrationRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, r := range m.records {
@@ -104,13 +115,14 @@ func (m *MemoryStore) Create(username, displayName, summary string) (*Registrati
 		}
 	}
 	rec := RegistrationRecord{
-		ID:          m.nextID,
-		Username:    username,
-		DisplayName: displayName,
-		Summary:     summary,
-		Status:      StatusPending,
-		CreatedAt:   time.Now(),
-		UpdatedAt:   time.Now(),
+		ID:           m.nextID,
+		Username:     username,
+		DisplayName:  displayName,
+		Summary:      summary,
+		Status:       StatusPending,
+		PasswordHash: passwordHash,
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
 	}
 	m.nextID++
 	m.records = append(m.records, rec)

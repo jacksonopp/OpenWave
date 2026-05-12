@@ -2,9 +2,11 @@ package registration
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"regexp"
 
+	"github.com/jacksonopp/openwaves/internal/auth"
 	"github.com/jacksonopp/openwaves/internal/broadcaster"
 	"github.com/jacksonopp/openwaves/internal/config"
 	"github.com/jacksonopp/openwaves/internal/keystore"
@@ -13,7 +15,7 @@ import (
 var usernameRE = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,32}$`)
 
 // RegisterHandler handles POST /register for self-service broadcaster registration.
-func RegisterHandler(cfg *config.Config, regStore Store, ks *keystore.Store, bcMgr *broadcaster.Manager) http.HandlerFunc {
+func RegisterHandler(cfg *config.Config, regStore Store, ks *keystore.Store, bcMgr *broadcaster.Manager, authStore auth.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		policy := cfg.RegistrationPolicy()
 		if policy == string(config.RegistrationDisabled) {
@@ -25,6 +27,7 @@ func RegisterHandler(cfg *config.Config, regStore Store, ks *keystore.Store, bcM
 			Username    string `json:"username"`
 			DisplayName string `json:"display_name"`
 			Summary     string `json:"summary"`
+			Password    string `json:"password"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, "invalid JSON body", http.StatusBadRequest)
@@ -47,16 +50,49 @@ func RegisterHandler(cfg *config.Config, regStore Store, ks *keystore.Store, bcM
 				writeError(w, err.Error(), http.StatusConflict)
 				return
 			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusCreated)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+
+			resp := map[string]interface{}{
 				"username":    body.Username,
 				"status":      "created",
 				"audio_input": bcMgr.GetInput(body.Username),
-			})
+			}
+
+			// Optionally create a station_owner user account if a password was provided.
+			if authStore != nil && body.Password != "" {
+				hash, err := auth.HashPassword(body.Password)
+				if err != nil {
+					log.Printf("registration: failed to hash password for %s: %v", body.Username, err)
+				} else {
+					user, err := authStore.CreateUser(body.Username, hash, auth.RoleStationOwner)
+					if err != nil {
+						log.Printf("registration: failed to create user for %s: %v", body.Username, err)
+					} else if err := authStore.AddStationOwnership(user.ID, body.Username); err != nil {
+						log.Printf("registration: failed to link ownership for %s: %v", body.Username, err)
+					} else {
+						pair, err := auth.GenerateTokenPair(user.ID, user.Username, user.Role, cfg.JWTSecret)
+						if err == nil {
+							resp["access_token"] = pair.AccessToken
+						}
+					}
+				}
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			json.NewEncoder(w).Encode(resp)
 
 		case string(config.RegistrationApproval):
-			rec, err := regStore.Create(body.Username, body.DisplayName, body.Summary)
+			var passwordHash string
+			if body.Password != "" {
+				h, err := auth.HashPassword(body.Password)
+				if err != nil {
+					writeError(w, "failed to process password", http.StatusInternalServerError)
+					return
+				}
+				passwordHash = h
+			}
+
+			rec, err := regStore.CreateWithPassword(body.Username, body.DisplayName, body.Summary, passwordHash)
 			if err != nil {
 				writeError(w, "username already has a pending registration", http.StatusConflict)
 				return
