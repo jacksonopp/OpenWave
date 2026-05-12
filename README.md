@@ -11,6 +11,15 @@ OpenWaves is a decentralized live audio protocol for federated radio-style broad
 | 3 | HLS live streaming (broadcaster-side segmentation, RSA signing) | ✅ Done |
 | 4 | Relay logic (Follow/Accept, segment polling, heartbeat, TerminateStream) | ✅ Done |
 | 5 | Admin API + TUI (stream lifecycle, relay management, terminal UI) | ✅ Done |
+| 6 | Admin Web UI (React + Vite SPA embedded in binary) | ✅ Done |
+| 7 | Docker packaging (multi-stage build, GitHub Actions publish) | ✅ Done |
+| 8 | Client listener UI (unified SPA with admin, served at `/`) | ✅ Done |
+| 9 | Announce Activity (go-live notifications to followers) | ✅ Done |
+| 10 | HTTP Signature verification on inbox | ✅ Done |
+| 11 | Persistent follower store (SQLite via GORM) | ✅ Done |
+| 12 | Allowlist relay policy enforcement | ✅ Done |
+| 13 | Defederation controls (block/unblock actors) | ✅ Done |
+| 14 | Broadcaster registration (open/approval/disabled policy) | ✅ Done |
 
 ## Quick Start
 

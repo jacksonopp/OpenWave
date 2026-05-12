@@ -1,33 +1,34 @@
-# OpenWaves Admin UI — Design Guidelines
+# OpenWaves UI — Design Guidelines
 
-> **Figma source:** [OpenWaves Admin Panel — Streams view](https://www.figma.com/design/lnVoVSqp4NtQcUNg24hkye/OpenWaves?node-id=3-628)
+> **Figma source:** [OpenWaves — Streams view](https://www.figma.com/design/lnVoVSqp4NtQcUNg24hkye/OpenWaves?node-id=3-628)
 
 ---
 
 ## 1. Overview
 
-The OpenWaves admin panel is a management interface for station operators. It exposes station lifecycle controls, live stream monitoring, relay moderation, and federation status in a single-page application.
+The OpenWaves UI is a unified single-page application that combines the public client listener experience with the admin management panel. It is embedded directly in the Go binary and served at `/`.
 
 **Tech stack:**
 - **React 19** — component model
-- **TanStack Router** — client-side routing (auth guard via `beforeLoad`)
+- **TanStack Router** — file-based client-side routing (`@tanstack/router-plugin/vite` generates the route tree at build time)
 - **TanStack Query** — server-state fetching and polling (`refetchInterval: 3000`)
 - **CSS Modules** — scoped per-component styles; no global utility classes
 
-The layout is a fixed top bar + left sidebar + scrollable main content area. All admin routes live under `/admin/ui/` (served by the embedded SPA at `/admin/ui/`).
+The admin layout is a fixed top bar + left sidebar + scrollable main content area. The client listener uses a two-panel layout (station list + HLS player).
 
 ### Route structure
 
 | Path | Component | Description |
 |---|---|---|
-| `/admin/ui/login` | `Login` | Admin key entry (public) |
-| `/admin/ui/` | `AdminLayout` (auth-guarded) | Shell; redirects to `/streams` |
-| `/admin/ui/streams` | `StreamsPage` | Active stations list — main admin view |
-| `/admin/ui/overview` | `OverviewPage` | Station stats + live log feed |
-| `/admin/ui/moderation` | `ModerationPage` | Moderation tools (placeholder) |
-| `/admin/ui/federation` | `FederationPage` | Federation management (placeholder) |
+| `/` | Client listener | Public station list + HLS player |
+| `/login` | `Login` | Admin key entry (public) |
+| `/admin` | `AdminLayout` (auth-guarded) | Shell; redirects to `/admin/streams` |
+| `/admin/streams` | `StreamsPage` | Active stations list — main admin view |
+| `/admin/overview` | `OverviewPage` | Station stats + live log feed |
+| `/admin/moderation` | `ModerationPage` | Moderation tools (placeholder) |
+| `/admin/federation` | `FederationPage` | Federation management (placeholder) |
 
-Auth guard: `beforeLoad` checks `localStorage.getItem('adminKey')` and redirects to `/admin/ui/login` if absent.
+Auth guard: `AdminLayout` checks `localStorage.getItem('adminKey')` on mount and redirects to `/login` if absent. The **Admin** tab in the top bar navigates to `/login` when unauthenticated, or `/admin/streams` when authenticated.
 
 ---
 
