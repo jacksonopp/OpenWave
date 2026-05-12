@@ -1,5 +1,6 @@
 domain: "localhost:8080"
 scheme: "http"
+# registration: disabled  # open | approval | disabled (default: disabled)
 registration: "open"
 keys_dir: keys
 admin_key: "${OW_ADMIN_KEY}"  # set OW_ADMIN_KEY in .env or environment

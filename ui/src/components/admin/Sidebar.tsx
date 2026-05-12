@@ -5,7 +5,7 @@ import styles from './Sidebar.module.css';
 const NAV_ITEMS = [
   {
     label: 'Overview',
-    to: '/admin/ui/overview' as const,
+    to: '/admin/overview' as const,
     icon: (
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="12" width="4" height="9" />
@@ -16,7 +16,7 @@ const NAV_ITEMS = [
   },
   {
     label: 'Streams',
-    to: '/admin/ui/streams' as const,
+    to: '/admin/streams' as const,
     icon: (
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
@@ -28,7 +28,7 @@ const NAV_ITEMS = [
   },
   {
     label: 'Moderation',
-    to: '/admin/ui/moderation' as const,
+    to: '/admin/moderation' as const,
     badge: '0',
     icon: (
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -38,7 +38,7 @@ const NAV_ITEMS = [
   },
   {
     label: 'Federation',
-    to: '/admin/ui/federation' as const,
+    to: '/admin/federation' as const,
     icon: (
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="10" />
@@ -55,7 +55,7 @@ export default function Sidebar() {
 
   function handleUserClick() {
     logout();
-    navigate({ to: '/admin/ui/login' });
+    navigate({ to: '/login' });
   }
 
   return (

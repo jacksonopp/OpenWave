@@ -15,8 +15,10 @@ import (
 type RegistrationPolicy string
 
 const (
-	AdminOnly RegistrationPolicy = "admin_only"
-	Open      RegistrationPolicy = "open"
+	AdminOnly            RegistrationPolicy = "admin_only"
+	Open                 RegistrationPolicy = "open"
+	RegistrationApproval RegistrationPolicy = "approval"
+	RegistrationDisabled RegistrationPolicy = "disabled"
 )
 
 type StationConfig struct {
@@ -27,6 +29,8 @@ type StationConfig struct {
 	RelayPolicy      string   `yaml:"relay_policy"      json:"relay_policy"` // "open" | "allowlist" | "closed"
 	IngestType       string   `yaml:"ingest_type"       json:"ingest_type"`  // "http" | "rtmp" | "ffmpeg", default "http"
 	IngestKey        string   `yaml:"ingest_key"        json:"ingest_key"`
+	Allowlist        []string `yaml:"allowlist"         json:"allowlist,omitempty"`
+	Blocklist        []string `yaml:"blocklist"         json:"blocklist,omitempty"`
 }
 
 type DatabaseConfig struct {
@@ -203,6 +207,19 @@ func (c *Config) DeleteChannel(username string) error {
 
 func (c *Config) BaseURL() string {
 	return fmt.Sprintf("%s://%s", c.Scheme, c.Domain)
+}
+
+// RegistrationPolicy returns the normalized registration policy string.
+// "admin_only" and "" are treated as "disabled" for the self-service flow.
+func (c *Config) RegistrationPolicy() string {
+	switch c.Registration {
+	case Open:
+		return string(Open)
+	case RegistrationApproval:
+		return string(RegistrationApproval)
+	default:
+		return string(RegistrationDisabled)
+	}
 }
 
 func stationToStore(sc StationConfig) channelstore.Station {

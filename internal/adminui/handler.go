@@ -35,17 +35,13 @@ func Handler() http.Handler {
 		})
 	}
 
-	// Serve the embedded dist/ subtree. Strip the /admin/ui prefix so that the
-	// file system paths (e.g. dist/index.html) are resolved correctly.
+	// Serve the embedded dist/ subtree.
 	sub, err := fs.Sub(dist, "dist")
 	if err != nil {
 		panic("adminui: failed to sub embedded FS: " + err.Error())
 	}
 	fileServer := http.FileServer(http.FS(sub))
 
-	// Read index.html once at startup for the SPA fallback. We serve it
-	// directly (not via fileServer) because http.FileServer redirects any
-	// path ending in "index.html" away, which would cause an infinite loop.
 	indexHTML, err := fs.ReadFile(sub, "index.html")
 	if err != nil {
 		panic("adminui: dist/index.html not found in embedded FS")
@@ -58,19 +54,13 @@ func Handler() http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Strip the /admin/ui prefix so the file server sees paths relative
-		// to the dist/ root (e.g. "/assets/main.js", not "/admin/ui/assets/…").
-		fsPath := strings.TrimPrefix(r.URL.Path, "/admin/ui")
-		if fsPath == "" {
-			fsPath = "/"
+		fsPath := r.URL.Path
+		if fsPath == "" || fsPath == "/" {
+			serveIndex(w)
+			return
 		}
 
-		// Directories and missing files both fall back to index.html so that
-		// React Router can handle client-side paths.
 		openPath := strings.TrimPrefix(fsPath, "/")
-		if openPath == "" {
-			openPath = "."
-		}
 		f, err := sub.Open(openPath)
 		if err != nil {
 			serveIndex(w)
@@ -83,7 +73,6 @@ func Handler() http.Handler {
 			return
 		}
 
-		// Serve the static asset with the stripped path.
 		r2 := r.Clone(r.Context())
 		r2.URL.Path = "/" + openPath
 		fileServer.ServeHTTP(w, r2)

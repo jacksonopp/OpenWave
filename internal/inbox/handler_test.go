@@ -18,7 +18,7 @@ import (
 // makeRouter wraps the Handler in a gorilla/mux router so {username} is populated.
 func makeRouter(cfg *config.Config, fs Store) http.Handler {
 	r := mux.NewRouter()
-	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil, nil, nil)).Methods(http.MethodPost)
+	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil, nil, nil, nil, nil)).Methods(http.MethodPost)
 	return r
 }
 
@@ -245,7 +245,13 @@ func TestHandler_BadJSON(t *testing.T) {
 // makeRouterWithSig constructs a router with a Verifier and RequireHTTPSig flag.
 func makeRouterWithSig(cfg *config.Config, fs Store, verifier *httpsig.Verifier) http.Handler {
 	r := mux.NewRouter()
-	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil, nil, verifier)).Methods(http.MethodPost)
+	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil, nil, verifier, nil, nil)).Methods(http.MethodPost)
+	return r
+}
+
+func makeRouterWithStores(cfg *config.Config, fs Store, als AllowlistStore, bs BlockStore) http.Handler {
+	r := mux.NewRouter()
+	r.Handle("/stations/{username}/inbox", Handler(cfg, fs, nil, nil, nil, als, bs)).Methods(http.MethodPost)
 	return r
 }
 

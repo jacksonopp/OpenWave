@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -16,6 +17,7 @@ import (
 	"github.com/jacksonopp/openwaves/internal/inbox"
 	"github.com/jacksonopp/openwaves/internal/keystore"
 	"github.com/jacksonopp/openwaves/internal/logstream"
+	"github.com/jacksonopp/openwaves/internal/registration"
 	"github.com/jacksonopp/openwaves/internal/relay"
 )
 
@@ -33,7 +35,7 @@ type StationStatus struct {
 
 // Handler returns an http.Handler (gorilla/mux sub-router) for all /admin/* routes.
 // Mount it at /admin in the main router.
-func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, stream *logstream.Stream, bcMgr *broadcaster.Manager, ks *keystore.Store) http.Handler {
+func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, relayMgr *relay.Manager, stream *logstream.Stream, bcMgr *broadcaster.Manager, ks *keystore.Store, allowlistStore inbox.AllowlistStore, blockStore inbox.BlockStore, regStore registration.Store) http.Handler {
 	r := mux.NewRouter()
 	r.Use(authMiddleware(cfg.AdminKey))
 	r.HandleFunc("/admin/stations", listStationsHandler(cfg, store, relayMgr, bcMgr)).Methods(http.MethodGet)
@@ -47,8 +49,17 @@ func Handler(cfg *config.Config, store *hls.Store, followerStore inbox.Store, re
 	r.HandleFunc("/admin/stations/{username}/ingest/input", setAudioInputHandler(cfg, store, bcMgr)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/stations/{username}/hls/clear", clearSegmentsHandler(cfg, store)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/stations/{username}/hls/discontinuity", markDiscontinuityHandler(cfg, store)).Methods(http.MethodPost)
+	r.HandleFunc("/admin/stations/{username}/allowlist", addAllowlistHandler(allowlistStore)).Methods(http.MethodPost)
+	r.HandleFunc("/admin/stations/{username}/allowlist", removeAllowlistHandler(allowlistStore)).Methods(http.MethodDelete)
+	r.HandleFunc("/admin/stations/{username}/allowlist", listAllowlistHandler(allowlistStore)).Methods(http.MethodGet)
+	r.HandleFunc("/admin/stations/{username}/block", addBlockHandler(blockStore, followerStore)).Methods(http.MethodPost)
+	r.HandleFunc("/admin/stations/{username}/block", removeBlockHandler(blockStore)).Methods(http.MethodDelete)
+	r.HandleFunc("/admin/stations/{username}/block", listBlockHandler(blockStore)).Methods(http.MethodGet)
 	r.HandleFunc("/admin/channels", createChannelHandler(cfg, ks, bcMgr)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/channels/{username}", deleteChannelHandler(cfg)).Methods(http.MethodDelete)
+	r.HandleFunc("/admin/registrations", listRegistrationsHandler(regStore)).Methods(http.MethodGet)
+	r.HandleFunc("/admin/registrations/{id}/approve", approveRegistrationHandler(cfg, ks, regStore)).Methods(http.MethodPost)
+	r.HandleFunc("/admin/registrations/{id}/reject", rejectRegistrationHandler(regStore)).Methods(http.MethodPost)
 	r.HandleFunc("/admin/logs", stream.Handler()).Methods(http.MethodGet)
 	return r
 }
@@ -395,6 +406,194 @@ func clearSegmentsHandler(cfg *config.Config, store *hls.Store) http.HandlerFunc
 			return
 		}
 		store.Clear(username)
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func addAllowlistHandler(allowlistStore inbox.AllowlistStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := mux.Vars(r)["username"]
+		var body struct {
+			ActorURL string `json:"actor_url"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ActorURL == "" {
+			http.Error(w, "invalid body: actor_url required", http.StatusBadRequest)
+			return
+		}
+		if err := allowlistStore.Add(username, body.ActorURL); err != nil {
+			http.Error(w, "failed to add to allowlist: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func removeAllowlistHandler(allowlistStore inbox.AllowlistStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := mux.Vars(r)["username"]
+		var body struct {
+			ActorURL string `json:"actor_url"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ActorURL == "" {
+			http.Error(w, "invalid body: actor_url required", http.StatusBadRequest)
+			return
+		}
+		if err := allowlistStore.Remove(username, body.ActorURL); err != nil {
+			http.Error(w, "failed to remove from allowlist: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func listAllowlistHandler(allowlistStore inbox.AllowlistStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := mux.Vars(r)["username"]
+		urls, err := allowlistStore.List(username)
+		if err != nil {
+			http.Error(w, "failed to list allowlist: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if urls == nil {
+			urls = []string{}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(urls)
+	}
+}
+
+func addBlockHandler(blockStore inbox.BlockStore, followerStore inbox.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := mux.Vars(r)["username"]
+		var body struct {
+			ActorURL string `json:"actor_url"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ActorURL == "" {
+			http.Error(w, "invalid body: actor_url required", http.StatusBadRequest)
+			return
+		}
+		if err := blockStore.Block(username, body.ActorURL); err != nil {
+			http.Error(w, "failed to block actor: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		// Evict existing follow
+		if err := followerStore.Remove(username, body.ActorURL); err != nil {
+			log.Printf("admin: failed to remove follower %s on block: %v", body.ActorURL, err)
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func removeBlockHandler(blockStore inbox.BlockStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := mux.Vars(r)["username"]
+		var body struct {
+			ActorURL string `json:"actor_url"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ActorURL == "" {
+			http.Error(w, "invalid body: actor_url required", http.StatusBadRequest)
+			return
+		}
+		if err := blockStore.Unblock(username, body.ActorURL); err != nil {
+			http.Error(w, "failed to unblock actor: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func listBlockHandler(blockStore inbox.BlockStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := mux.Vars(r)["username"]
+		urls, err := blockStore.List(username)
+		if err != nil {
+			http.Error(w, "failed to list block list: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if urls == nil {
+			urls = []string{}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(urls)
+	}
+}
+
+func listRegistrationsHandler(regStore registration.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		status := r.URL.Query().Get("status")
+		if status == "" {
+			status = registration.StatusPending
+		}
+
+		var (
+			records []registration.RegistrationRecord
+			err     error
+		)
+		if status == "all" {
+			records, err = regStore.List()
+		} else {
+			records, err = regStore.ListByStatus(status)
+		}
+		if err != nil {
+			http.Error(w, "failed to list registrations: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if records == nil {
+			records = []registration.RegistrationRecord{}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(records)
+	}
+}
+
+func approveRegistrationHandler(cfg *config.Config, ks *keystore.Store, regStore registration.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		idStr := mux.Vars(r)["id"]
+		idU64, err := strconv.ParseUint(idStr, 10, 64)
+		if err != nil {
+			http.Error(w, "invalid id", http.StatusBadRequest)
+			return
+		}
+		id := uint(idU64)
+
+		rec, err := regStore.Get(id)
+		if err != nil {
+			http.Error(w, "registration not found", http.StatusNotFound)
+			return
+		}
+
+		if err := registration.CreateStation(cfg, ks, rec.Username, rec.DisplayName, rec.Summary); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+
+		if err := regStore.UpdateStatus(id, registration.StatusApproved); err != nil {
+			http.Error(w, "failed to update status: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func rejectRegistrationHandler(regStore registration.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		idStr := mux.Vars(r)["id"]
+		idU64, err := strconv.ParseUint(idStr, 10, 64)
+		if err != nil {
+			http.Error(w, "invalid id", http.StatusBadRequest)
+			return
+		}
+		id := uint(idU64)
+
+		if _, err := regStore.Get(id); err != nil {
+			http.Error(w, "registration not found", http.StatusNotFound)
+			return
+		}
+
+		if err := regStore.UpdateStatus(id, registration.StatusRejected); err != nil {
+			http.Error(w, "failed to update status: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	}
 }

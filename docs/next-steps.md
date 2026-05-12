@@ -101,17 +101,15 @@ The protocol spec (`docs/core.md`) describes defederation — admins muting or b
 
 ---
 
-## 14. Broadcaster Registration
+## ✅ 14. Broadcaster Registration
 
-Currently, all stations are defined statically in `config.yaml` or created at runtime by an admin. This step adds a self-service registration flow for broadcasters who want to host a station on a given server.
+**Done.** Self-service broadcaster registration is now supported via the `registration` config field and a new `POST /register` public endpoint.
 
-- Registration policy: `open` (anyone can register) or `approval` (admin must approve) — extends the existing `registration` config field
-- `POST /register` endpoint: accepts `username`, `display_name`, optional `summary`; creates a new channel + keypair
-- If `approval` policy: creates a pending request visible in the admin UI
-- `GET /admin/registrations` + `POST /admin/registrations/{id}/approve|reject` for admin review
-- Shares the existing SQLite DB and `keystore.Store`
-
-This is the path for multi-broadcaster deployments where the server operator is not the only person broadcasting.
+- **Registration policy** (`config.yaml`): `open` (anyone can register immediately), `approval` (admin must approve), or `disabled` (default; only admins can create stations)
+- **`POST /register`**: accepts `username`, `display_name`, optional `summary`; creates a station + RSA keypair immediately (`open`) or creates a pending request (`approval`); returns 403 if disabled
+- **Admin review endpoints**: `GET /admin/registrations?status=pending|approved|rejected|all`, `POST /admin/registrations/{id}/approve`, `POST /admin/registrations/{id}/reject`
+- **`internal/registration/` package**: `RegistrationRecord` GORM model, `GORMStore` (SQLite-backed), `MemoryStore` (for tests), `RegisterHandler`, `CreateStation` helper shared between self-service and admin approve flows
+- Pending registration records are persisted in the existing SQLite database alongside follower/allowlist/block records
 
 ---
 

@@ -19,7 +19,7 @@ export default function Login() {
       const client = new AdminClient(key);
       await client.listStations();
       login(key);
-      navigate({ to: '/admin/ui/streams' });
+      navigate({ to: '/admin/streams' });
     } catch {
       setError('Invalid admin key or server unreachable.');
     } finally {
@@ -30,7 +30,9 @@ export default function Login() {
   return (
     <div className={styles.page}>
       <div className={styles.brand}>
-        <div className={styles.brandIcon}>((·))</div>
+        <div className={styles.brandIcon}>
+          <img src="/logomark.svg" alt="OpenWaves" className={styles.brandLogo} />
+        </div>
         <h1 className={styles.brandName}>OpenWaves</h1>
         <p className={styles.brandSubtitle}>Admin Panel</p>
       </div>
@@ -58,6 +60,7 @@ export default function Login() {
           </p>
         </form>
       </div>
+      <a href="/" className={styles.backLink}>← Back to client</a>
     </div>
   );
 }

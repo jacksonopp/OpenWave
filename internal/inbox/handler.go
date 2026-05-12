@@ -25,7 +25,7 @@ import (
 //   - verifier == nil: skip signature verification entirely (dev/test mode)
 //   - ks == nil: Accept/Reject are sent unsigned (backward compat)
 //   - cfg.RequireHTTPSig: when true, unsigned/invalid requests are rejected with 401
-func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL, username string), ks *keystore.Store, verifier *httpsig.Verifier) http.HandlerFunc {
+func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL, username string), ks *keystore.Store, verifier *httpsig.Verifier, allowlistStore AllowlistStore, blockStore BlockStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		username := vars["username"]
@@ -63,7 +63,7 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 
 		switch act.Type {
 		case "Follow":
-			handleFollow(w, act, body, stationCfg, stationURL, followerStore, ks)
+			handleFollow(w, act, body, stationCfg, stationURL, followerStore, ks, allowlistStore, blockStore)
 		case "TerminateStream":
 			var ts activity.TerminateStream
 			if err := json.Unmarshal(body, &ts); err != nil {
@@ -90,7 +90,7 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 	}
 }
 
-func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, stationCfg config.StationConfig, stationURL string, followerStore Store, ks *keystore.Store) {
+func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, stationCfg config.StationConfig, stationURL string, followerStore Store, ks *keystore.Store, allowlistStore AllowlistStore, blockStore BlockStore) {
 	remote, err := httpsig.FetchActor(act.Actor)
 	if err != nil {
 		log.Printf("inbox: failed to fetch remote actor %s: %v", act.Actor, err)
@@ -117,7 +117,46 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 		return
 	}
 
-	// "open" or "allowlist" (allowlist treated as open for now)
+	// Check block list: blocked actors are always rejected.
+	if blockStore != nil {
+		blocked, err := blockStore.IsBlocked(stationCfg.Username, act.Actor)
+		if err != nil {
+			log.Printf("inbox: error checking block list for %s: %v", act.Actor, err)
+			// Conservative: treat as blocked on error.
+			blocked = true
+		}
+		if blocked {
+			reject := activity.Reject{
+				Type:   "Reject",
+				Actor:  stationURL,
+				Object: act,
+			}
+			sendActivity(remote.Inbox, reject, keyID, priv)
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+	}
+
+	// Check allowlist: if policy is "allowlist", actor must be in the list.
+	if stationCfg.RelayPolicy == "allowlist" && allowlistStore != nil {
+		allowed, err := allowlistStore.Contains(stationCfg.Username, act.Actor)
+		if err != nil {
+			log.Printf("inbox: error checking allowlist for %s: %v", act.Actor, err)
+			// Conservative: reject on error.
+			allowed = false
+		}
+		if !allowed {
+			reject := activity.Reject{
+				Type:   "Reject",
+				Actor:  stationURL,
+				Object: act,
+			}
+			sendActivity(remote.Inbox, reject, keyID, priv)
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+	}
+
 	if err := followerStore.Add(stationCfg.Username, Follower{
 		ActorURL: act.Actor,
 		InboxURL: remote.Inbox,

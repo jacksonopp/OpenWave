@@ -22,6 +22,7 @@ import (
 	"github.com/jacksonopp/openwaves/internal/ingest"
 	"github.com/jacksonopp/openwaves/internal/keystore"
 	"github.com/jacksonopp/openwaves/internal/logstream"
+	"github.com/jacksonopp/openwaves/internal/registration"
 	"github.com/jacksonopp/openwaves/internal/relay"
 	"github.com/jacksonopp/openwaves/internal/webfinger"
 	"github.com/jacksonopp/openwaves/static"
@@ -49,10 +50,27 @@ func main() {
 	logStream := logstream.New()
 	log.SetOutput(io.MultiWriter(os.Stderr, logStream))
 
-	if err := cfg.DB().AutoMigrate(&inbox.FollowerRecord{}); err != nil {
-		log.Fatalf("failed to migrate follower store: %v", err)
+	if err := cfg.DB().AutoMigrate(&inbox.FollowerRecord{}, &inbox.AllowlistRecord{}, &inbox.BlockRecord{}, &registration.RegistrationRecord{}); err != nil {
+		log.Fatalf("failed to migrate stores: %v", err)
 	}
 	followerStore := inbox.NewGORMStore(cfg.DB())
+	allowlistStore := inbox.NewAllowlistStore(cfg.DB())
+	blockStore := inbox.NewGORMBlockStore(cfg.DB())
+	regStore := registration.NewGORMStore(cfg.DB())
+
+	// Seed allowlist and blocklist from config
+	for _, station := range cfg.Stations {
+		for _, url := range station.Allowlist {
+			if err := allowlistStore.Add(station.Username, url); err != nil {
+				log.Printf("failed to seed allowlist for %s: %v", station.Username, err)
+			}
+		}
+		for _, url := range station.Blocklist {
+			if err := blockStore.Block(station.Username, url); err != nil {
+				log.Printf("failed to seed blocklist for %s: %v", station.Username, err)
+			}
+		}
+	}
 	relayMgr := relay.NewManager(store, ks)
 	bcMgr := broadcaster.NewManager()
 	announcer := announce.New(followerStore, cfg)
@@ -60,8 +78,12 @@ func main() {
 
 	router := mux.NewRouter()
 
-	// Admin web UI — must be registered before the /admin API prefix.
-	router.PathPrefix("/admin/ui").Handler(adminui.Handler())
+	// Admin API routes — must be registered before the SPA catch-all.
+	adminH := admin.Handler(cfg, store, followerStore, relayMgr, logStream, bcMgr, ks, allowlistStore, blockStore, regStore)
+	router.PathPrefix("/admin/stations").Handler(adminH)
+	router.PathPrefix("/admin/channels").Handler(adminH)
+	router.PathPrefix("/admin/registrations").Handler(adminH)
+	router.Handle("/admin/logs", adminH)
 
 	router.HandleFunc("/ns/openwaves", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/ld+json")
@@ -82,13 +104,12 @@ func main() {
 
 	router.HandleFunc("/stations/{username}/hls/{segment:[^/]+\\.ts}.sig", hls.SigHandler(cfg, store)).Methods(http.MethodGet)
 
-	router.HandleFunc("/stations/{username}/inbox", inbox.Handler(cfg, followerStore, nil, ks, verifier)).Methods(http.MethodPost)
+	router.HandleFunc("/stations/{username}/inbox", inbox.Handler(cfg, followerStore, nil, ks, verifier, allowlistStore, blockStore)).Methods(http.MethodPost)
 
-	router.PathPrefix("/admin").Handler(admin.Handler(cfg, store, followerStore, relayMgr, logStream, bcMgr, ks))
+	router.HandleFunc("/register", registration.RegisterHandler(cfg, regStore, ks, bcMgr)).Methods(http.MethodPost)
 
-	router.NotFoundHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.NotFound(w, r)
-	})
+	// SPA catch-all — must be last so API routes take priority.
+	router.PathPrefix("/").Handler(adminui.Handler())
 
 	log.Printf("OpenWaves server listening on :%s", port)
 	if err := http.ListenAndServe(":"+port, router); err != nil {

@@ -23,8 +23,8 @@ keys/
 keys-*/
 
 # Admin UI build output (keep placeholder index.html)
-ui/node_modules/
-ui/dist/
+*/node_modules/
+*/dist/
 internal/adminui/dist/*
 !internal/adminui/dist/index.html
 # Environment secrets

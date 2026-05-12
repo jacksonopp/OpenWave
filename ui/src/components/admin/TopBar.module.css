@@ -1,17 +1,12 @@
 .topBar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 100;
-  height: 57px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  height: 57px;
+  min-height: 57px;
   background: #ffffff;
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
-  box-sizing: border-box;
+  padding: 0 24px;
 }
 
 .left {
@@ -20,63 +15,47 @@
   gap: 12px;
 }
 
-.logo {
-  font-size: 18px;
-  font-weight: 600;
-  color: #6366f1;
-  letter-spacing: -0.5px;
+.logoImg {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 
 .brandName {
   font-size: 16px;
   font-weight: 600;
   color: #0a0a0a;
-  white-space: nowrap;
 }
 
 .divider {
   width: 1px;
-  height: 24px;
+  height: 20px;
   background: rgba(0, 0, 0, 0.1);
-  margin: 0 4px;
 }
 
 .tabs {
   display: flex;
-  align-items: center;
   gap: 4px;
 }
 
-.tabClient {
-  display: flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 14px;
-  background: #eceef2;
-  border-radius: 10px;
+.tab {
+  padding: 6px 14px;
+  border-radius: 6px;
   font-size: 14px;
   font-weight: 500;
-  color: #0a0a0a;
+  color: #717182;
   text-decoration: none;
-  cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.15s, color 0.15s;
 }
 
-.tabClient:hover {
-  background: #e0e2e8;
+.tab:hover {
+  background: #f3f3f5;
+  color: #0a0a0a;
 }
 
-.tabAdmin {
-  display: flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 14px;
-  background: #6366f1;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #ffffff;
-  white-space: nowrap;
+.tabActive {
+  background: #eef2ff;
+  color: #6366f1;
 }
 
 .right {
@@ -85,6 +64,17 @@
 }
 
 .fedText {
-  font-size: 14px;
+  font-size: 13px;
   color: #717182;
 }
+
+/* Mobile */
+@media (max-width: 768px) {
+  .fedText {
+    display: none;
+  }
+  .topBar {
+    padding: 0 16px;
+  }
+}
+

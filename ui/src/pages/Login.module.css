@@ -29,6 +29,22 @@
   user-select: none;
 }
 
+.brandLogo {
+  width: 24px;
+  height: 24px;
+  filter: brightness(0) invert(1);
+}
+
+.backLink {
+  font-size: 13px;
+  color: #717182;
+  text-decoration: none;
+}
+
+.backLink:hover {
+  color: #0a0a0a;
+}
+
 .brandName {
   font-size: 24px;
   font-weight: 600;
