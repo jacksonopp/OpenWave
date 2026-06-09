@@ -120,6 +120,7 @@ export default function Login() {
         )}
       </div>
       <a href="/" className={styles.backLink}>← Back to client</a>
+      <a href="/signup" className={styles.backLink}>Don't have an account? Create one →</a>
     </div>
   );
 }

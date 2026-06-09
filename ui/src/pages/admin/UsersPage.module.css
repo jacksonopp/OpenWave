@@ -1,0 +1,326 @@
+.page {
+  padding: 32px;
+  max-width: 1000px;
+}
+
+.header {
+  margin-bottom: 28px;
+}
+
+.heading {
+  font-size: 24px;
+  font-weight: 600;
+  color: #0a0a0a;
+  margin: 0 0 6px 0;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: #717182;
+  margin: 0;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  padding-bottom: 0;
+}
+
+.tab {
+  padding: 8px 16px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #717182;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.tab:hover {
+  color: #0a0a0a;
+}
+
+.tab.active {
+  color: #6366f1;
+  border-bottom-color: #6366f1;
+}
+
+/* Filter bar */
+.filterBar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.filterBtn {
+  padding: 5px 14px;
+  background: none;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+  font-size: 13px;
+  color: #717182;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.filterBtn:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: #0a0a0a;
+}
+
+.filterBtn.active {
+  background: rgba(99, 102, 241, 0.08);
+  border-color: rgba(99, 102, 241, 0.4);
+  color: #6366f1;
+  font-weight: 500;
+}
+
+/* Table */
+.section {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  text-align: left;
+  padding: 10px 20px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #717182;
+  background: #fafafa;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.table td {
+  padding: 12px 20px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  color: #0a0a0a;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.emptyRow {
+  font-size: 13px;
+  color: #717182;
+  padding: 20px;
+  text-align: center;
+}
+
+/* Badge */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.badgePending {
+  background: rgba(234, 179, 8, 0.12);
+  color: #a16207;
+}
+
+.badgeActive {
+  background: rgba(34, 197, 94, 0.12);
+  color: #16a34a;
+}
+
+.badgeSuspended {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+}
+
+/* Role select */
+.roleSelect {
+  padding: 4px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 13px;
+  color: #0a0a0a;
+  outline: none;
+  cursor: pointer;
+}
+
+/* Actions */
+.actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.actionBtn {
+  padding: 4px 10px;
+  background: none;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 6px;
+  font-size: 12px;
+  color: #0a0a0a;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.actionBtn:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.actionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dangerBtn {
+  padding: 4px 10px;
+  background: none;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 6px;
+  font-size: 12px;
+  color: #ef4444;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.dangerBtn:hover {
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.dangerBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Copy button */
+.codeCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.code {
+  font-family: monospace;
+  font-size: 13px;
+}
+
+.copyBtn {
+  padding: 2px 6px;
+  background: none;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 4px;
+  color: #717182;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.4;
+  transition: background 0.15s, color 0.15s;
+}
+
+.copyBtn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #0a0a0a;
+}
+
+/* Create invite form */
+.createForm {
+  padding: 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.formLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: #717182;
+}
+
+.formInput {
+  padding: 7px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+  font-size: 13px;
+  color: #0a0a0a;
+  outline: none;
+  width: 100px;
+}
+
+.formInput:focus {
+  border-color: #6366f1;
+}
+
+.formSelect {
+  padding: 7px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13px;
+  color: #0a0a0a;
+  outline: none;
+  cursor: pointer;
+}
+
+.createBtn {
+  padding: 8px 16px;
+  background: #6366f1;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.createBtn:hover {
+  background: #4f46e5;
+}
+
+.createBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Status messages */
+.error {
+  font-size: 13px;
+  color: #ef4444;
+  padding: 8px 20px;
+}
+
+.success {
+  font-size: 13px;
+  color: #16a34a;
+  padding: 8px 20px;
+}
+
+.errorMsg {
+  font-size: 13px;
+  color: #ef4444;
+  padding: 0 0 12px 0;
+}
