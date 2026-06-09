@@ -3,6 +3,8 @@ package actor
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/jacksonopp/openwaves/internal/version"
 )
 
 func TestStationMarshalRoundTrip(t *testing.T) {
@@ -102,6 +104,50 @@ func TestStationLicenseTerritoryWorldwide(t *testing.T) {
 
 	if len(decoded.LicenseTerritory) != 1 || decoded.LicenseTerritory[0] != "*" {
 		t.Errorf("LicenseTerritory: got %v, want [\"*\"]", decoded.LicenseTerritory)
+	}
+}
+
+// TestConformance_ProtocolVersion_AppearsInActorDocument guards FR-018:
+// the actor document must surface the protocol version so peers can negotiate.
+func TestConformance_ProtocolVersion_AppearsInActorDocument(t *testing.T) {
+	s := NewStation("https://example.com/users/kexp", "KEXP", "kexp")
+	s.ProtocolVersion = version.ProtocolVersion
+
+	data, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+
+	var raw map[string]interface{}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+
+	got, ok := raw["protocolVersion"]
+	if !ok {
+		t.Fatal("protocolVersion field missing from actor document")
+	}
+	if got != version.ProtocolVersion {
+		t.Errorf("protocolVersion: got %q, want %q", got, version.ProtocolVersion)
+	}
+}
+
+func TestConformance_ProtocolVersion_OmittedWhenEmpty(t *testing.T) {
+	s := NewStation("https://example.com/users/kexp", "KEXP", "kexp")
+	// ProtocolVersion left unset
+
+	data, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+
+	var raw map[string]interface{}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+
+	if _, ok := raw["protocolVersion"]; ok {
+		t.Error("protocolVersion should be omitted when empty, but it was present")
 	}
 }
 

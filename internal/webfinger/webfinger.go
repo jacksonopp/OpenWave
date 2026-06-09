@@ -2,7 +2,7 @@ package webfinger
 
 import (
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -80,7 +80,7 @@ func Handler(cfg *config.Config) http.HandlerFunc {
 
 		data, err := json.Marshal(jrd)
 		if err != nil {
-			log.Printf("webfinger: marshal error: %v", err)
+			slog.Error("webfinger: marshal error", "err", err)
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}

@@ -121,10 +121,10 @@ func TestRegisterInvalidUsername(t *testing.T) {
 	h := RegisterHandler(cfg, regStore, ks, bcMgr, nil)
 
 	invalidUsernames := []string{
-		"ab",                                          // too short
+		"ab", // too short
 		"this-is-a-very-long-username-exceeds-32-chars", // too long
-		"bad username",                                // space
-		"",                                            // empty
+		"bad username", // space
+		"",             // empty
 	}
 
 	for _, uname := range invalidUsernames {

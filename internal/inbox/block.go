@@ -9,9 +9,9 @@ import (
 
 // BlockRecord is the GORM model for persisted block entries.
 type BlockRecord struct {
-	ID              uint      `gorm:"primarykey;autoIncrement"`
-	StationUsername string    `gorm:"not null;uniqueIndex:idx_block"`
-	ActorURL        string    `gorm:"not null;uniqueIndex:idx_block"`
+	ID              uint   `gorm:"primarykey;autoIncrement"`
+	StationUsername string `gorm:"not null;uniqueIndex:idx_block"`
+	ActorURL        string `gorm:"not null;uniqueIndex:idx_block"`
 	CreatedAt       time.Time
 }
 

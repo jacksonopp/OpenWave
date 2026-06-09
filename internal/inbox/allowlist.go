@@ -9,9 +9,9 @@ import (
 
 // AllowlistRecord is the GORM model for persisted allowlist entries.
 type AllowlistRecord struct {
-	ID              uint      `gorm:"primarykey;autoIncrement"`
-	StationUsername string    `gorm:"not null;uniqueIndex:idx_allowlist"`
-	ActorURL        string    `gorm:"not null;uniqueIndex:idx_allowlist"`
+	ID              uint   `gorm:"primarykey;autoIncrement"`
+	StationUsername string `gorm:"not null;uniqueIndex:idx_allowlist"`
+	ActorURL        string `gorm:"not null;uniqueIndex:idx_allowlist"`
 	CreatedAt       time.Time
 }
 

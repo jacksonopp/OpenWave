@@ -1,7 +1,7 @@
 package announce
 
 import (
-	"log"
+	"log/slog"
 
 	"github.com/jacksonopp/openwaves/internal/activity"
 	"github.com/jacksonopp/openwaves/internal/config"
@@ -37,14 +37,14 @@ func (a *Announcer) NotifyGoLive(username string) {
 
 	followers, err := a.store.List(username)
 	if err != nil {
-		log.Printf("announce: failed to list followers for %s: %v", username, err)
+		slog.Error("announce: failed to list followers", "username", username, "err", err)
 		return
 	}
 	if len(followers) == 0 {
 		return
 	}
 
-	log.Printf("announce: %s is now live — notifying %d follower(s)", username, len(followers))
+	slog.Info("announce: station is now live", "username", username, "followers", len(followers))
 	for _, f := range followers {
 		a.sendFn(f.InboxURL, ann)
 	}

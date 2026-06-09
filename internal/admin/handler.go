@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
@@ -166,7 +166,7 @@ func stopStreamHandler(cfg *config.Config, store *hls.Store, followerStore inbox
 		stationURL := fmt.Sprintf("%s/stations/%s", cfg.BaseURL(), username)
 		inbox.TerminateStation(username, stationURL, store, followerStore, ks, nil)
 		relayMgr.StopRelay(username)
-		log.Printf("admin: stopped stream for station %s", username)
+		slog.Info("admin: stopped stream for station", "username", username)
 		w.WriteHeader(http.StatusOK)
 	}
 }
@@ -181,10 +181,10 @@ func startStreamHandler(cfg *config.Config, store *hls.Store, bcMgr *broadcaster
 		}
 		store.Resume(username)
 		store.Clear(username)
-		log.Printf("admin: cleared store for station %s (ready for ingest)", username)
+		slog.Info("admin: cleared store for station", "username", username)
 		if !bcMgr.IsRunning(username) {
 			if err := bcMgr.Start(username, cfg.BaseURL()); err != nil {
-				log.Printf("admin: failed to start ingest for %s: %v", username, err)
+				slog.Error("admin: failed to start ingest", "username", username, "err", err)
 				// non-fatal: stream is resumed, just no audio yet
 			}
 		}
@@ -218,18 +218,18 @@ func startRelayHandler(cfg *config.Config, relayMgr *relay.Manager) http.Handler
 
 		// Territory check: fetch source actor and verify licenseTerritory.
 		if err := checkTerritory(cfg.Territory, sourceURL); err != nil {
-			log.Printf("admin: relay denied for %s: %v", username, err)
+			slog.Warn("admin: relay denied", "username", username, "err", err)
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
 
 		selfURL := cfg.BaseURL() + "/stations/" + username
 		if err := relayMgr.StartRelay(username, sourceURL, selfURL); err != nil {
-			log.Printf("admin: failed to start relay for %s: %v", username, err)
+			slog.Error("admin: failed to start relay", "username", username, "err", err)
 			http.Error(w, "failed to start relay", http.StatusInternalServerError)
 			return
 		}
-		log.Printf("admin: started relay for station %s from %s", username, sourceURL)
+		slog.Info("admin: started relay for station", "username", username, "source_url", sourceURL)
 		w.WriteHeader(http.StatusOK)
 	}
 }
@@ -262,9 +262,10 @@ func checkTerritory(relayTerritory, sourceURL string) error {
 		return fmt.Errorf("failed to parse source actor: %w", err)
 	}
 
-	// No restriction if empty or worldwide.
+	// Fail-closed: absent or empty licenseTerritory is rejected (D5, SC-005).
+	// Sources must explicitly declare ["*"] to allow worldwide relay.
 	if len(actor.LicenseTerritory) == 0 {
-		return nil
+		return fmt.Errorf("stream has no licenseTerritory declared; sources must declare [\"*\"] for worldwide relay")
 	}
 	for _, t := range actor.LicenseTerritory {
 		if t == "*" || strings.EqualFold(t, relayTerritory) {
@@ -283,7 +284,7 @@ func stopRelayHandler(cfg *config.Config, relayMgr *relay.Manager) http.HandlerF
 			return
 		}
 		relayMgr.StopRelay(username)
-		log.Printf("admin: stopped relay for station %s", username)
+		slog.Info("admin: stopped relay for station", "username", username)
 		w.WriteHeader(http.StatusOK)
 	}
 }
@@ -311,11 +312,11 @@ func startIngestHandler(cfg *config.Config, bcMgr *broadcaster.Manager) http.Han
 		}
 
 		if err := bcMgr.Start(username, cfg.BaseURL()); err != nil {
-			log.Printf("admin: failed to start ingest for %s: %v", username, err)
+			slog.Error("admin: failed to start ingest", "username", username, "err", err)
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		log.Printf("admin: started ingest for station %s", username)
+		slog.Info("admin: started ingest for station", "username", username)
 		w.WriteHeader(http.StatusOK)
 	}
 }
@@ -330,11 +331,11 @@ func stopIngestHandler(cfg *config.Config, bcMgr *broadcaster.Manager) http.Hand
 		}
 
 		if err := bcMgr.Stop(username); err != nil {
-			log.Printf("admin: failed to stop ingest for %s: %v", username, err)
+			slog.Error("admin: failed to stop ingest", "username", username, "err", err)
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		log.Printf("admin: stopped ingest for station %s", username)
+		slog.Info("admin: stopped ingest for station", "username", username)
 		w.WriteHeader(http.StatusOK)
 	}
 }
@@ -509,7 +510,7 @@ func addBlockHandler(blockStore inbox.BlockStore, followerStore inbox.Store) htt
 		}
 		// Evict existing follow
 		if err := followerStore.Remove(username, body.ActorURL); err != nil {
-			log.Printf("admin: failed to remove follower %s on block: %v", body.ActorURL, err)
+			slog.Error("admin: failed to remove follower on block", "actor_url", body.ActorURL, "err", err)
 		}
 		w.WriteHeader(http.StatusOK)
 	}
@@ -623,9 +624,9 @@ func approveRegistrationHandler(cfg *config.Config, ks *keystore.Store, regStore
 		if authStore != nil && rec.PasswordHash != "" {
 			user, err := authStore.CreateUser(rec.Username, rec.PasswordHash, auth.RoleStationOwner)
 			if err != nil {
-				log.Printf("admin: failed to create user account for approved registration %s: %v", rec.Username, err)
+				slog.Error("admin: failed to create user account for approved registration", "username", rec.Username, "err", err)
 			} else if err := authStore.AddStationOwnership(user.ID, rec.Username); err != nil {
-				log.Printf("admin: failed to link ownership for %s: %v", rec.Username, err)
+				slog.Error("admin: failed to link ownership", "username", rec.Username, "err", err)
 			}
 		}
 
