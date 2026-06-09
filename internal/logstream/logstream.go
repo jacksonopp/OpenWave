@@ -1,8 +1,13 @@
+// Package logstream provides an in-memory ring-buffer SSE log fan-out
+// that also implements io.Writer so it can back an slog handler.
 package logstream
 
 import (
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 )
@@ -65,6 +70,22 @@ func (s *Stream) Subscribe() (<-chan string, func()) {
 		s.mu.Unlock()
 	}
 	return ch, unsub
+}
+
+// NewSlogHandler returns an slog.Handler whose output is written to both dst
+// and the Stream's ring buffer / SSE subscribers. Use this to build the root
+// slog.Logger for the process:
+//
+//	logger := slog.New(stream.NewSlogHandler(os.Stderr))
+//	slog.SetDefault(logger)
+func (s *Stream) NewSlogHandler(dst io.Writer) slog.Handler {
+	return slog.NewTextHandler(io.MultiWriter(dst, s), nil)
+}
+
+// DefaultLogger creates the slog.Logger used across the server and sets it as
+// the global default. Should be called once at process startup.
+func DefaultLogger(s *Stream) *slog.Logger {
+	return slog.New(s.NewSlogHandler(os.Stderr))
 }
 
 // Handler returns an SSE http.HandlerFunc that streams log lines to the client.

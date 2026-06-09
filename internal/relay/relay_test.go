@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -8,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -134,6 +136,56 @@ func TestPoller_FetchesSegments(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	t.Fatal("timed out waiting for segment to be stored")
+}
+
+// SC-006: ProofOfListen heartbeat MUST contain only aggregate listenerCount,
+// with no per-listener identifier, on the wire.
+func TestConformance_Heartbeat_NoPerListenerIdentifier(t *testing.T) {
+	received := make(chan []byte, 1)
+	sourceSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/inbox" && r.Method == http.MethodPost {
+			buf, _ := io.ReadAll(r.Body)
+			select {
+			case received <- buf:
+			default:
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer sourceSrv.Close()
+
+	store := hls.NewStore(10)
+	ks := newTestStore(t, "dave")
+
+	// Build a session directly so we can call sendHeartbeat synchronously.
+	sess := newSession("dave", sourceSrv.URL, sourceSrv.URL+"/stations/dave", store, ks.PrivateKey("dave"))
+
+	ctx := context.Background()
+	sendHeartbeat(ctx, sess)
+
+	var body []byte
+	select {
+	case body = <-received:
+	case <-time.After(2 * time.Second):
+		t.Fatal("SC-006: heartbeat was not delivered to source inbox within 2s")
+	}
+
+	// Verify the JSON fields: only aggregate listenerCount, no per-listener ID.
+	var pol map[string]interface{}
+	if err := json.Unmarshal(body, &pol); err != nil {
+		t.Fatalf("failed to unmarshal heartbeat: %v", err)
+	}
+
+	if _, ok := pol["listenerCount"]; !ok {
+		t.Error("SC-006: heartbeat must include listenerCount")
+	}
+
+	forbidden := []string{"listenerId", "listener_id", "ip", "ipAddress", "ip_address", "userId", "user_id"}
+	for _, key := range forbidden {
+		if _, ok := pol[key]; ok {
+			t.Errorf("SC-006: heartbeat must not include per-listener field %q", key)
+		}
+	}
 }
 
 func TestManager_StartRelay_ReplacesExisting(t *testing.T) {

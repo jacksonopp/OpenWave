@@ -6,6 +6,14 @@ cmd/server/__debug*
 *.test
 *.out
 
+# Root-level built binaries
+/relay
+/server
+/tui
+
+# Runtime database
+*.db
+
 # Go coverage
 .coverprofile
 

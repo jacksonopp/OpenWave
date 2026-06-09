@@ -2,7 +2,7 @@ package ingest
 
 import (
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -67,7 +67,7 @@ func Handler(cfg *config.Config, store *hls.Store, ks *keystore.Store, announcer
 		wasLive := store.IsLive(username)
 
 		if err := ingestor.AcceptSegment(username, filename, data); err != nil {
-			log.Printf("ingest: %s/%s: %v", username, filename, err)
+			slog.Error("ingest: segment accept error", "username", username, "filename", filename, "err", err)
 			http.Error(w, "ingest error", http.StatusInternalServerError)
 			return
 		}

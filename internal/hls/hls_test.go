@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/jacksonopp/openwaves/internal/config"
@@ -182,6 +183,49 @@ func TestManifest_LiveWindow(t *testing.T) {
 	}
 	if strings.Contains(out, "#EXT-X-ENDLIST") {
 		t.Error("live manifest must not contain #EXT-X-ENDLIST")
+	}
+}
+
+// --- Conformance tests ---
+
+// SC-003: a tampered (re-encoded) segment MUST fail hls.Verify.
+func TestConformance_TamperedSegmentFailsVerify(t *testing.T) {
+	key, pubPEM := generateTestKey(t)
+	original := []byte("original-segment-bytes")
+
+	sig, err := Sign(key, original)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	tampered := []byte("tampered--segment-bytes")
+	if err := Verify(pubPEM, tampered, sig); err == nil {
+		t.Error("SC-003: Verify must reject a tampered segment but it succeeded")
+	}
+}
+
+// SC-003: listener IPs MUST NOT be retained past listenerWindow.
+func TestConformance_ListenerIPsNotRetainedPastWindow(t *testing.T) {
+	store := NewStore(5)
+
+	// Manually inject a stale listener entry (older than listenerWindow).
+	store.mu.Lock()
+	store.listeners["alice"] = map[string]time.Time{
+		"192.0.2.1": time.Now().Add(-listenerWindow - time.Second),
+	}
+	store.mu.Unlock()
+
+	count := store.ListenerCount("alice")
+	if count != 0 {
+		t.Errorf("SC-003: stale IP should be pruned, got ListenerCount=%d", count)
+	}
+
+	// Confirm the internal map is also clean.
+	store.mu.RLock()
+	remaining := len(store.listeners["alice"])
+	store.mu.RUnlock()
+	if remaining != 0 {
+		t.Errorf("SC-003: stale IP entry should be deleted from map, got %d entries", remaining)
 	}
 }
 

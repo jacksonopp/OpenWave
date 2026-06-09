@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package main
 
 import (
@@ -5,8 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"sort"
@@ -27,6 +28,7 @@ import (
 	"github.com/jacksonopp/openwaves/internal/logstream"
 	"github.com/jacksonopp/openwaves/internal/registration"
 	"github.com/jacksonopp/openwaves/internal/relay"
+	"github.com/jacksonopp/openwaves/internal/version"
 	"github.com/jacksonopp/openwaves/internal/webfinger"
 	"github.com/jacksonopp/openwaves/static"
 )
@@ -43,7 +45,8 @@ func main() {
 	}
 	cfg, err := config.LoadConfig(configPath)
 	if err != nil {
-		log.Fatalf("failed to load config: %v", err)
+		slog.Error("failed to load config", "err", err)
+		os.Exit(1)
 	}
 
 	ks := loadKeys(cfg)
@@ -51,10 +54,11 @@ func main() {
 	store := hls.NewStore(10)
 
 	logStream := logstream.New()
-	log.SetOutput(io.MultiWriter(os.Stderr, logStream))
+	slog.SetDefault(logstream.DefaultLogger(logStream))
 
 	if err := cfg.DB().AutoMigrate(&inbox.FollowerRecord{}, &inbox.AllowlistRecord{}, &inbox.BlockRecord{}, &registration.RegistrationRecord{}, &auth.UserRecord{}, &auth.UserStationRecord{}, &auth.RefreshTokenRecord{}); err != nil {
-		log.Fatalf("failed to migrate stores: %v", err)
+		slog.Error("failed to migrate stores", "err", err)
+		os.Exit(1)
 	}
 	followerStore := inbox.NewGORMStore(cfg.DB())
 	allowlistStore := inbox.NewAllowlistStore(cfg.DB())
@@ -67,17 +71,19 @@ func main() {
 	if jwtSecret == "" {
 		b := make([]byte, 32)
 		if _, err := rand.Read(b); err != nil {
-			log.Fatalf("failed to generate JWT secret: %v", err)
+			slog.Error("failed to generate JWT secret", "err", err)
+			os.Exit(1)
 		}
 		jwtSecret = hex.EncodeToString(b)
-		log.Println("WARNING: jwt_secret not set in config — tokens will invalidate on server restart. Set jwt_secret in config.yaml for production.")
+		slog.Warn("jwt_secret not set in config — tokens will invalidate on server restart; set jwt_secret in config.yaml for production")
 	}
 
 	// Seed superadmin from config if none exists.
 	if cfg.AdminPassword != "" {
 		hasSuperadmin, err := authStore.HasSuperadmin()
 		if err != nil {
-			log.Fatalf("failed to check for superadmin: %v", err)
+			slog.Error("failed to check for superadmin", "err", err)
+			os.Exit(1)
 		}
 		if !hasSuperadmin {
 			username := cfg.AdminUsername
@@ -86,12 +92,14 @@ func main() {
 			}
 			hash, err := auth.HashPassword(cfg.AdminPassword)
 			if err != nil {
-				log.Fatalf("failed to hash admin password: %v", err)
+				slog.Error("failed to hash admin password", "err", err)
+				os.Exit(1)
 			}
 			if _, err := authStore.CreateUser(username, hash, auth.RoleSuperadmin); err != nil {
-				log.Fatalf("failed to create superadmin user: %v", err)
+				slog.Error("failed to create superadmin user", "err", err)
+				os.Exit(1)
 			}
-			log.Printf("Seeded superadmin user: %s", username)
+			slog.Info("seeded superadmin user", "username", username)
 		}
 	}
 
@@ -99,12 +107,12 @@ func main() {
 	for _, station := range cfg.Stations {
 		for _, url := range station.Allowlist {
 			if err := allowlistStore.Add(station.Username, url); err != nil {
-				log.Printf("failed to seed allowlist for %s: %v", station.Username, err)
+				slog.Error("failed to seed allowlist", "station", station.Username, "err", err)
 			}
 		}
 		for _, url := range station.Blocklist {
 			if err := blockStore.Block(station.Username, url); err != nil {
-				log.Printf("failed to seed blocklist for %s: %v", station.Username, err)
+				slog.Error("failed to seed blocklist", "station", station.Username, "err", err)
 			}
 		}
 	}
@@ -151,9 +159,10 @@ func main() {
 	// SPA catch-all — must be last so API routes take priority.
 	router.PathPrefix("/").Handler(adminui.Handler())
 
-	log.Printf("OpenWaves server listening on :%s", port)
+	slog.Info("OpenWaves server starting", "port", port, "protocol_version", version.ProtocolVersion)
 	if err := http.ListenAndServe(":"+port, router); err != nil {
-		log.Fatalf("server error: %v", err)
+		slog.Error("server error", "err", err)
+		os.Exit(1)
 	}
 }
 
@@ -161,7 +170,8 @@ func loadKeys(cfg *config.Config) *keystore.Store {
 	ks := keystore.NewStore(cfg.KeysDir)
 	for _, station := range cfg.Stations {
 		if err := ks.Load(station.Username); err != nil {
-			log.Fatalf("failed to load key for station %s: %v", station.Username, err)
+			slog.Error("failed to load key for station", "station", station.Username, "err", err)
+			os.Exit(1)
 		}
 	}
 	return ks
@@ -237,6 +247,7 @@ func stationHandler(cfg *config.Config, store *hls.Store, ks *keystore.Store) ht
 			PublicKeyPem: ks.PublicKeyPEM(username),
 		}
 		s.StationURI = fmt.Sprintf("openwaves://%s@%s", username, cfg.Domain)
+		s.ProtocolVersion = version.ProtocolVersion
 
 		if store.IsLive(username) {
 			s.IsLive = true
@@ -251,12 +262,13 @@ func stationHandler(cfg *config.Config, store *hls.Store, ks *keystore.Store) ht
 
 		data, err := json.Marshal(s)
 		if err != nil {
-			log.Printf("error marshaling station: %v", err)
+			slog.Error("error marshaling station", "username", username, "err", err)
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/activity+json")
+		w.Header().Set("OpenWaves-Protocol-Version", version.ProtocolVersion)
 		w.Write(data)
 	}
 }

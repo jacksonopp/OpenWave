@@ -1,6 +1,10 @@
 # OpenWaves
 
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+
 OpenWaves is a decentralized live audio protocol for federated radio-style broadcasting. It is designed for live moments, not long-term archives, and uses the Fediverse for discovery, signaling, and control.
+
+Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
 ## Implementation Status
 

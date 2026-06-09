@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package main
 
 import (
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -51,7 +53,8 @@ func main() {
 
 	ks := keystore.NewStore(keysDir)
 	if err := ks.Load(username); err != nil {
-		log.Fatalf("failed to load/generate key: %v", err)
+		slog.Error("failed to load/generate key", "err", err)
+		os.Exit(1)
 	}
 
 	store := hls.NewStore(10)
@@ -60,10 +63,11 @@ func main() {
 
 	selfURL := cfg.BaseURL() + "/stations/" + username
 	if err := relayMgr.StartRelay(username, sourceURL, selfURL); err != nil {
-		log.Fatalf("failed to start relay: %v", err)
+		slog.Error("failed to start relay", "err", err)
+		os.Exit(1)
 	}
-	log.Printf("Relaying %s → local station %q", sourceURL, username)
-	log.Printf("Self URL: %s", selfURL)
+	slog.Info("relaying", "source_url", sourceURL, "local_username", username)
+	slog.Info("relay self URL", "self_url", selfURL)
 
 	router := mux.NewRouter()
 
@@ -74,7 +78,7 @@ func main() {
 	// TerminateStream from the source stops the local relay session.
 	onTerminate := func(actorURL, un string) {
 		if relayMgr.SourceURL(un) == actorURL {
-			log.Printf("relay: received TerminateStream from source for %s, stopping relay", un)
+			slog.Info("relay: received TerminateStream from source, stopping relay", "username", un)
 			relayMgr.StopRelay(un)
 		}
 	}
@@ -85,16 +89,18 @@ func main() {
 	router.HandleFunc("/stations/{username}/hls/{segment:[^/]+\\.ts}", hls.SegmentHandler(cfg, store)).Methods(http.MethodGet)
 	router.HandleFunc("/stations/{username}/hls/{segment:[^/]+\\.ts}.sig", hls.SigHandler(cfg, store)).Methods(http.MethodGet)
 
-	log.Printf("OpenWaves relay listening on :%s", port)
+	slog.Info("OpenWaves relay listening", "port", port)
 	if err := http.ListenAndServe(":"+port, router); err != nil {
-		log.Fatalf("server error: %v", err)
+		slog.Error("server error", "err", err)
+		os.Exit(1)
 	}
 }
 
 func mustEnv(key string) string {
 	v := os.Getenv(key)
 	if v == "" {
-		log.Fatalf("required environment variable %s is not set", key)
+		slog.Error("required environment variable is not set", "key", key)
+		os.Exit(1)
 	}
 	return v
 }
@@ -133,7 +139,7 @@ func stationActorHandler(cfg *config.Config, store *hls.Store, ks *keystore.Stor
 
 		w.Header().Set("Content-Type", "application/activity+json")
 		if err := json.NewEncoder(w).Encode(actor); err != nil {
-			log.Printf("relay: encode actor: %v", err)
+			slog.Error("relay: encode actor", "err", err)
 		}
 	}
 }

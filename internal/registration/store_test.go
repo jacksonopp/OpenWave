@@ -46,7 +46,7 @@ func TestMemoryStoreList(t *testing.T) {
 
 func TestMemoryStoreListByStatus(t *testing.T) {
 	s := NewMemoryStore()
-	s.Create("pending-user", "Pending", "")   //nolint:errcheck
+	s.Create("pending-user", "Pending", "") //nolint:errcheck
 	rec, _ := s.Create("approved-user", "Approved", "")
 	s.UpdateStatus(rec.ID, StatusApproved) //nolint:errcheck
 

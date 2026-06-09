@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"strings"
@@ -46,11 +46,11 @@ func runPoller(ctx context.Context, s *Session) {
 
 				if cachedPubKey != "" {
 					if err := hls.Verify(cachedPubKey, segData, sigBytes); err != nil {
-						log.Printf("relay: segment %q verification failed for %s: %v", filename, s.username, err)
+						slog.Error("relay: segment verification failed", "segment", filename, "username", s.username, "err", err)
 						continue
 					}
 				} else {
-					log.Printf("relay: no public key cached for %s, skipping verification for %q", s.username, filename)
+					slog.Warn("relay: no public key cached, skipping verification", "username", s.username, "segment", filename)
 				}
 
 				s.store.Add(s.username, hls.Segment{
@@ -76,13 +76,13 @@ func fetchManifest(ctx context.Context, sourceURL string) []string {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		log.Printf("relay: manifest fetch error: %v", err)
+		slog.Error("relay: manifest fetch error", "err", err)
 		return nil
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		log.Printf("relay: manifest returned status %d", resp.StatusCode)
+		slog.Warn("relay: manifest returned non-OK status", "status", resp.StatusCode)
 		return nil
 	}
 
@@ -123,13 +123,13 @@ func fetchBytes(ctx context.Context, url string) ([]byte, bool) {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		log.Printf("relay: fetch error for %s: %v", url, err)
+		slog.Error("relay: fetch error", "url", url, "err", err)
 		return nil, false
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		log.Printf("relay: fetch %s returned status %d", url, resp.StatusCode)
+		slog.Warn("relay: fetch returned non-OK status", "url", url, "status", resp.StatusCode)
 		return nil, false
 	}
 
@@ -151,13 +151,13 @@ func fetchPubKey(ctx context.Context, sourceURL, cachedKey string) string {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		log.Printf("relay: public key fetch error: %v", err)
+		slog.Error("relay: public key fetch error", "err", err)
 		return cachedKey
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		log.Printf("relay: public key fetch returned status %d", resp.StatusCode)
+		slog.Warn("relay: public key fetch returned non-OK status", "status", resp.StatusCode)
 		return cachedKey
 	}
 
@@ -167,7 +167,7 @@ func fetchPubKey(ctx context.Context, sourceURL, cachedKey string) string {
 		} `json:"publicKey"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&actor); err != nil {
-		log.Printf("relay: public key decode error: %v", err)
+		slog.Error("relay: public key decode error", "err", err)
 		return cachedKey
 	}
 	if actor.PublicKey.PublicKeyPem == "" {

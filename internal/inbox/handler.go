@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -45,7 +45,7 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 
 		if verifier != nil {
 			if err := verifier.Verify(r, body); err != nil {
-				log.Printf("inbox: signature verification failed from %s: %v", r.RemoteAddr, err)
+				slog.Warn("inbox: signature verification failed", "remote_addr", r.RemoteAddr, "err", err)
 				if cfg.RequireHTTPSig {
 					http.Error(w, "invalid HTTP signature", http.StatusUnauthorized)
 					return
@@ -81,7 +81,7 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 				http.Error(w, "invalid JSON", http.StatusBadRequest)
 				return
 			}
-			log.Printf("inbox: ProofOfListen from %s — listeners=%d timestamp=%s", pol.Actor, pol.ListenerCount, pol.Timestamp)
+			slog.Info("inbox: ProofOfListen received", "actor", pol.Actor, "listener_count", pol.ListenerCount, "timestamp", pol.Timestamp)
 			w.WriteHeader(http.StatusOK)
 		default:
 			// Unknown activity types are silently accepted to avoid leaking information.
@@ -93,7 +93,7 @@ func Handler(cfg *config.Config, followerStore Store, onTerminate func(actorURL,
 func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, stationCfg config.StationConfig, stationURL string, followerStore Store, ks *keystore.Store, allowlistStore AllowlistStore, blockStore BlockStore) {
 	remote, err := httpsig.FetchActor(act.Actor)
 	if err != nil {
-		log.Printf("inbox: failed to fetch remote actor %s: %v", act.Actor, err)
+		slog.Error("inbox: failed to fetch remote actor", "actor", act.Actor, "err", err)
 		// Still return 200; the follow request was received even if we can't respond.
 		w.WriteHeader(http.StatusOK)
 		return
@@ -121,7 +121,7 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 	if blockStore != nil {
 		blocked, err := blockStore.IsBlocked(stationCfg.Username, act.Actor)
 		if err != nil {
-			log.Printf("inbox: error checking block list for %s: %v", act.Actor, err)
+			slog.Error("inbox: error checking block list", "actor", act.Actor, "err", err)
 			// Conservative: treat as blocked on error.
 			blocked = true
 		}
@@ -141,7 +141,7 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 	if stationCfg.RelayPolicy == "allowlist" && allowlistStore != nil {
 		allowed, err := allowlistStore.Contains(stationCfg.Username, act.Actor)
 		if err != nil {
-			log.Printf("inbox: error checking allowlist for %s: %v", act.Actor, err)
+			slog.Error("inbox: error checking allowlist", "actor", act.Actor, "err", err)
 			// Conservative: reject on error.
 			allowed = false
 		}
@@ -161,7 +161,7 @@ func handleFollow(w http.ResponseWriter, act activity.Activity, rawBody []byte, 
 		ActorURL: act.Actor,
 		InboxURL: remote.Inbox,
 	}); err != nil {
-		log.Printf("inbox: failed to persist follower %s: %v", act.Actor, err)
+		slog.Error("inbox: failed to persist follower", "actor", act.Actor, "err", err)
 	}
 
 	accept := activity.Accept{
@@ -179,31 +179,31 @@ func sendActivity(inboxURL string, payload interface{}, keyID string, priv *rsa.
 	go func() {
 		data, err := json.Marshal(payload)
 		if err != nil {
-			log.Printf("inbox: marshal error sending to %s: %v", inboxURL, err)
+			slog.Error("inbox: marshal error", "inbox_url", inboxURL, "err", err)
 			return
 		}
 
 		req, err := http.NewRequest(http.MethodPost, inboxURL, bytes.NewReader(data))
 		if err != nil {
-			log.Printf("inbox: failed to create request to %s: %v", inboxURL, err)
+			slog.Error("inbox: failed to create request", "inbox_url", inboxURL, "err", err)
 			return
 		}
 		req.Header.Set("Content-Type", "application/activity+json")
 
 		if priv != nil && keyID != "" {
 			if err := httpsig.Sign(req, data, keyID, priv); err != nil {
-				log.Printf("inbox: failed to sign request to %s: %v", inboxURL, err)
+				slog.Error("inbox: failed to sign request", "inbox_url", inboxURL, "err", err)
 			}
 		}
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			log.Printf("inbox: HTTP error sending to %s: %v", inboxURL, err)
+			slog.Error("inbox: HTTP error sending", "inbox_url", inboxURL, "err", err)
 			return
 		}
 		resp.Body.Close()
 		if resp.StatusCode >= 400 {
-			log.Printf("inbox: remote %s returned %d", inboxURL, resp.StatusCode)
+			slog.Warn("inbox: remote returned non-2xx", "inbox_url", inboxURL, "status", resp.StatusCode)
 		}
 	}()
 }

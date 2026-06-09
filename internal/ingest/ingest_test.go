@@ -185,6 +185,21 @@ func TestHandler_IngestKey_Missing(t *testing.T) {
 	}
 }
 
+// SC-002: AcceptSegment with a missing key must return an error and NOT store the segment.
+func TestConformance_AcceptSegment_NoKey_DoesNotStore(t *testing.T) {
+	store := hls.NewStore(10)
+	ks := newTestStore(t) // no key generated for "alice"
+	ingestor := NewSegmentIngestor(store, ks)
+
+	err := ingestor.AcceptSegment("alice", "seg0001.ts", []byte("some-data"))
+	if err == nil {
+		t.Error("SC-002: AcceptSegment should return error when no private key exists")
+	}
+	if segs := store.Segments("alice"); len(segs) != 0 {
+		t.Errorf("SC-002: unsigned segment must not enter the store; got %d segment(s)", len(segs))
+	}
+}
+
 func TestSegmentIngestor_Stop(t *testing.T) {
 	store := hls.NewStore(10)
 	ingestor := NewSegmentIngestor(store, newTestStore(t))

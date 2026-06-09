@@ -137,6 +137,12 @@ func (s *Store) Resume(username string) {
 const listenerWindow = 35 * time.Second
 
 // TrackListener records a manifest fetch from the given IP for a station.
+//
+// Privacy note (Principle III): IP addresses are held in-memory for at most
+// listenerWindow (35s) solely to derive an aggregate ListenerCount for the
+// ProofOfListen heartbeat. They are never persisted to disk, never exported
+// per-listener, and never logged. This is the only path where individual
+// listener data is collected; it is purpose-limited to count aggregation.
 func (s *Store) TrackListener(username, ip string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

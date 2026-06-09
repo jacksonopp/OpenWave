@@ -44,11 +44,11 @@ type Config struct {
 	Registration   RegistrationPolicy `yaml:"registration"` // "admin_only" | "open"
 	KeysDir        string             `yaml:"keys_dir"`     // default "keys"
 	Stations       []StationConfig    `yaml:"stations"`
-	AdminKey       string             `yaml:"admin_key"`       // legacy: Bearer token for /admin; kept for backward compat
-	AdminUsername  string             `yaml:"admin_username"`  // username for the bootstrap superadmin (default: "admin")
-	AdminPassword  string             `yaml:"admin_password"`  // if set, seeds a superadmin account on first boot
-	JWTSecret      string             `yaml:"jwt_secret"`      // HS256 signing secret; auto-generated if empty (tokens invalidate on restart)
-	Territory      string             `yaml:"territory"` // ISO 3166-1 alpha-2 code for this server's territory, e.g. "US" or "*"
+	AdminKey       string             `yaml:"admin_key"`      // legacy: Bearer token for /admin; kept for backward compat
+	AdminUsername  string             `yaml:"admin_username"` // username for the bootstrap superadmin (default: "admin")
+	AdminPassword  string             `yaml:"admin_password"` // if set, seeds a superadmin account on first boot
+	JWTSecret      string             `yaml:"jwt_secret"`     // HS256 signing secret; auto-generated if empty (tokens invalidate on restart)
+	Territory      string             `yaml:"territory"`      // ISO 3166-1 alpha-2 code for this server's territory, e.g. "US" or "*"
 	Database       DatabaseConfig     `yaml:"database"`
 	RequireHTTPSig bool               `yaml:"require_http_signatures"`
 

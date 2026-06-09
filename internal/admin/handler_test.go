@@ -203,6 +203,60 @@ func TestStartRelayMissingSourceURL(t *testing.T) {
 	}
 }
 
+// SC-005 conformance: absent licenseTerritory MUST be rejected (fail-closed).
+// This test is RED until T009 changes checkTerritory to reject-on-absent.
+func TestConformance_Territory_AbsentRejects(t *testing.T) {
+	// Source with NO licenseTerritory field at all.
+	absent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{})
+	}))
+	defer absent.Close()
+
+	if err := checkTerritory("US", absent.URL); err == nil {
+		t.Error("SC-005: absent licenseTerritory must be rejected (fail-closed), but checkTerritory returned nil")
+	}
+}
+
+func TestConformance_Territory_EmptySliceRejects(t *testing.T) {
+	// Source with explicit empty licenseTerritory: [].
+	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"licenseTerritory": []string{},
+		})
+	}))
+	defer empty.Close()
+
+	if err := checkTerritory("US", empty.URL); err == nil {
+		t.Error("SC-005: empty licenseTerritory must be rejected (fail-closed), but checkTerritory returned nil")
+	}
+}
+
+func TestConformance_Territory_WildcardAllows(t *testing.T) {
+	worldwide := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"licenseTerritory": []string{"*"},
+		})
+	}))
+	defer worldwide.Close()
+
+	if err := checkTerritory("US", worldwide.URL); err != nil {
+		t.Errorf("SC-005: licenseTerritory=[*] must be allowed; got error: %v", err)
+	}
+}
+
+func TestConformance_Territory_MatchingAllows(t *testing.T) {
+	matching := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"licenseTerritory": []string{"US", "CA"},
+		})
+	}))
+	defer matching.Close()
+
+	if err := checkTerritory("US", matching.URL); err != nil {
+		t.Errorf("SC-005: matching territory must be allowed; got error: %v", err)
+	}
+}
+
 // 10. POST /admin/stations/{username}/relay/stop → 200
 func TestStopRelay(t *testing.T) {
 	cfg, store, followerStore, relayMgr, stream, bcMgr, ks := testSetup()

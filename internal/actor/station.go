@@ -17,6 +17,7 @@ var Context = []interface{}{
 		"bitrate":          map[string]string{"@id": "ow:bitrate", "@type": "xsd:integer"},
 		"relayPolicy":      map[string]string{"@id": "ow:relayPolicy"},
 		"licenseTerritory": map[string]string{"@id": "ow:licenseTerritory"},
+		"protocolVersion":  map[string]string{"@id": "ow:protocolVersion"},
 	},
 }
 
@@ -52,6 +53,9 @@ type Station struct {
 	RelayPolicy     RelayPolicy     `json:"relayPolicy,omitempty"` // "open" | "allowlist" | "closed"
 	// ISO 3166-1 alpha-2 country codes; ["*"] means worldwide
 	LicenseTerritory []string `json:"licenseTerritory,omitempty"`
+	// ProtocolVersion is the OpenWaves protocol version this node implements (FR-018, Principle VI).
+	// Pre-1.0: wire format may change between minor versions.
+	ProtocolVersion string `json:"protocolVersion,omitempty"`
 }
 
 // NewStation creates a Station pre-populated with the standard JSON-LD context and type.

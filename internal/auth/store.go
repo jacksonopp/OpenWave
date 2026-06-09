@@ -118,12 +118,12 @@ func (g *GORMStore) RevokeRefreshToken(tokenHash string) error {
 
 // MemoryStore is a thread-safe in-memory Store for tests.
 type MemoryStore struct {
-	mu           sync.RWMutex
-	users        []UserRecord
-	ownership    []UserStationRecord
+	mu            sync.RWMutex
+	users         []UserRecord
+	ownership     []UserStationRecord
 	refreshTokens []RefreshTokenRecord
-	nextUserID   uint
-	nextTokenID  uint
+	nextUserID    uint
+	nextTokenID   uint
 }
 
 // NewMemoryStore returns a new MemoryStore.

@@ -2,7 +2,7 @@ package registration
 
 import (
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 
@@ -61,13 +61,13 @@ func RegisterHandler(cfg *config.Config, regStore Store, ks *keystore.Store, bcM
 			if authStore != nil && body.Password != "" {
 				hash, err := auth.HashPassword(body.Password)
 				if err != nil {
-					log.Printf("registration: failed to hash password for %s: %v", body.Username, err)
+					slog.Error("registration: failed to hash password", "username", body.Username, "err", err)
 				} else {
 					user, err := authStore.CreateUser(body.Username, hash, auth.RoleStationOwner)
 					if err != nil {
-						log.Printf("registration: failed to create user for %s: %v", body.Username, err)
+						slog.Error("registration: failed to create user", "username", body.Username, "err", err)
 					} else if err := authStore.AddStationOwnership(user.ID, body.Username); err != nil {
-						log.Printf("registration: failed to link ownership for %s: %v", body.Username, err)
+						slog.Error("registration: failed to link ownership", "username", body.Username, "err", err)
 					} else {
 						pair, err := auth.GenerateTokenPair(user.ID, user.Username, user.Role, cfg.JWTSecret)
 						if err == nil {

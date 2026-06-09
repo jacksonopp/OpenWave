@@ -20,8 +20,8 @@ func testRegHandler(t *testing.T, regStore registration.Store) http.Handler {
 
 func TestListRegistrations(t *testing.T) {
 	regStore := registration.NewMemoryStore()
-	regStore.Create("user1", "User One", "")   //nolint:errcheck
-	regStore.Create("user2", "User Two", "")   //nolint:errcheck
+	regStore.Create("user1", "User One", "") //nolint:errcheck
+	regStore.Create("user2", "User Two", "") //nolint:errcheck
 	h := testRegHandler(t, regStore)
 
 	rr := doRequest(h, http.MethodGet, "/admin/registrations", nil, "test-key")
@@ -39,7 +39,7 @@ func TestListRegistrations(t *testing.T) {
 
 func TestListRegistrationsByStatus(t *testing.T) {
 	regStore := registration.NewMemoryStore()
-	regStore.Create("pending-user", "Pending", "")          //nolint:errcheck
+	regStore.Create("pending-user", "Pending", "") //nolint:errcheck
 	rec, _ := regStore.Create("approved-user", "Approved", "")
 	regStore.UpdateStatus(rec.ID, registration.StatusApproved) //nolint:errcheck
 	h := testRegHandler(t, regStore)
