@@ -24,12 +24,23 @@ export default function HLSPlayer({ src }: Props) {
       hls.loadSource(src);
       hls.attachMedia(audio as unknown as HTMLMediaElement);
 
-      // Recover from fatal errors automatically so a brief gap (e.g. during
-      // an audio source switch) doesn't leave the player permanently stalled.
+      // Kick off playback once the manifest is ready. autoPlay alone is not
+      // reliable after async library setup — explicit play() is required.
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        audio.play().catch(() => {});
+      });
+
+      // Recover from fatal errors. Network errors (including 503 "stream not yet
+      // available") reload the source from scratch after a short delay so the
+      // player self-heals when a stream starts after the monitor is opened.
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
+          setTimeout(() => {
+            if (!hls) return;
+            hls.loadSource(src);
+            hls.startLoad();
+          }, 3000);
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           hls.recoverMediaError();
         } else {
@@ -39,7 +50,9 @@ export default function HLSPlayer({ src }: Props) {
 
       return () => hls.destroy();
     } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+      // Native HLS (Safari): set src and kick off playback explicitly.
       audio.src = src;
+      audio.play().catch(() => {});
     }
   }, [src]);
 

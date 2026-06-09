@@ -98,7 +98,7 @@ export default function StreamCard({ station, client, onMutate, onDelete }: Prop
   });
 
   const startIngestMutation = useMutation({
-    mutationFn: () => client.startIngest(station.username, audioFile || undefined),
+    mutationFn: () => client.startIngest(station.username, audioInputType, audioFile || undefined),
     onSuccess: () => { setSettingsMsg({ type: 'success', text: 'Ingest started.' }); onMutate(); },
     onError: (e: Error) => setSettingsMsg({ type: 'error', text: e.message }),
   });

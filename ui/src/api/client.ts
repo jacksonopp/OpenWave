@@ -76,10 +76,10 @@ export class AdminClient {
     if (!r.ok) throw new Error(`${r.status}`);
   }
 
-  async startIngest(username: string, audioFile?: string): Promise<void> {
+  async startIngest(username: string, audioType?: string, audioFile?: string): Promise<void> {
     const r = await fetch(`${this.baseURL}/admin/stations/${username}/ingest/start`, {
       method: 'POST', headers: this.headers(),
-      body: JSON.stringify({ audio_file: audioFile ?? '' }),
+      body: JSON.stringify({ audio_type: audioType ?? '', audio_file: audioFile ?? '' }),
     });
     if (!r.ok) throw new Error(await r.text());
   }
